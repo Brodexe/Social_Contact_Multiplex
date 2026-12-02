@@ -240,6 +240,23 @@ def competing_spread_step(social_network, mech_type, mech_val, misinfo_val, info
     return new_I, new_M, fj_x, fj_xm, prob_matrix
 
 
+# Fixed initial infected group: builds an initial_state_dict for Simulate_SIR that comes out the same every
+# time it is called. Callers use it to keep the same initially infected individuals in every run.
+# Each node is infected with probability `init`, as in Simulate_SIR's own random start, but the draw
+# comes from a private RNG seeded with `seed`. So a given (network nodes, init, seed) always gives the same
+# group, in every trial and in every separate run of a script, and the global numpy random stream
+# (which drives the rest of the simulation) is left alone. Each node keeps the same random draw
+# whatever `init` is, so on the same nodes a larger `init` only adds people to the group: the group for
+# a smaller `init` sits inside it. Change `seed` to pick a different group that still stays fixed.
+# Returns {node: 0 or 1} (0 = susceptible, 1 = infected) over the network's nodes, which Simulate_SIR
+# expects to be the integers 0..n-1.
+def fixed_initial_state(contact_network, init, seed=42):
+    rng = np.random.default_rng(seed)
+    nodes = sorted(contact_network.nodes())
+    draws = rng.random(len(nodes))
+    return {u: int(d < init) for u, d in zip(nodes, draws)}
+
+
 # q: Set to True if you want quarantine with fixed/variable periods and edge restoration after quarantine ends
 #    Set to False to disable quarantine entirely
 #    Set to "r" if you want quarantine (edges removed on infection) but restore edges immediately upon recovery (no fixed period)
@@ -262,6 +279,7 @@ def competing_spread_step(social_network, mech_type, mech_val, misinfo_val, info
 #            Can also be a list of nodes that adhere to quarantine
 # seeds: a list of seed nodes for information spread. If None, seeds are chosen randomly.
 # initial_state_dict: Optional dictionary mapping node -> state (0=S, 1=I, 2=R). If provided, uses this instead of random initial infections.
+#                     Pass fixed_initial_state(contact_network, init, seed) to start every run from the same infected group.
 # misinfo: Set to True to add competing misinformation (see the block comment above competing_spread_step).
 #          Off by default, in which case nothing below changes. With it on, every non-adherer
 #          is a misinformation seed and adherence becomes "not misinformed".

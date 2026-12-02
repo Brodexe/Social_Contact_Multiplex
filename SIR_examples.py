@@ -42,6 +42,20 @@ n_contact = contact_network.number_of_nodes()
 social_network = correlated_graphs.create_social_graph(contact_network, nE = 2 * n_contact)[0]
 social_network = social_network.to_directed()
 
+# Fixed initial infected group (reviewer request).
+#   True:  every trial of every experiment below starts from the SAME group of initially infected
+#          individuals. INITIAL_STATE_DICT is built once here by SIR.fixed_initial_state and passed as
+#          Simulate_SIR's initial_state_dict, so the spread across trials (the std bands) comes from the
+#          epidemic and information dynamics, not from which nodes were infected at t = 0. Paired
+#          comparisons (e.g. quarantine vs. no quarantine) also start from identical conditions.
+#   False: INITIAL_STATE_DICT is None and each trial draws a fresh random infected group from init
+#          (each node infected with probability init), as before this option existed.
+# Change INITIAL_INFECTED_SEED to pick a different group (it stays the same in every trial).
+FIX_INITIAL_INFECTED = True
+INITIAL_INFECTED_SEED = 42
+INITIAL_STATE_DICT = (SIR.fixed_initial_state(contact_network, init, seed=INITIAL_INFECTED_SEED)
+                      if FIX_INITIAL_INFECTED else None)
+
 def informed_vs_noninformed(plot_data=False):
     T_runs = []
     Y_runs_informed = []
@@ -54,7 +68,7 @@ def informed_vs_noninformed(plot_data=False):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, 
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
             q=True
         )[2]
         T_runs.append(data_inf[0])
@@ -64,7 +78,7 @@ def informed_vs_noninformed(plot_data=False):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, 
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
             q=False
         )[2]
         Y_runs_noninformed.append(data_noninf[1])
@@ -115,7 +129,7 @@ def const_quarantines(plot_data=False):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, seeds=NUM_SEEDS,
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
              q=quarantine_constant, adherence=adherence
         )[2]
         T_runs.append(data1[0])
@@ -125,7 +139,7 @@ def const_quarantines(plot_data=False):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, 
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
              q=False
         )[2]
         Y_runs_noquarantine.append(data2[1])
@@ -173,7 +187,7 @@ def normal_dist_quarantines(plot_data=False, num_trials=25):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, seeds=NUM_SEEDS,
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
              q=True, adherence=adherence
         )[2]
         T_runs.append(data1[0])
@@ -183,7 +197,7 @@ def normal_dist_quarantines(plot_data=False, num_trials=25):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, 
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
              q=False
         )[2]
         Y_runs_noquarantine.append(data2[1])
@@ -311,6 +325,7 @@ def random_vs_nonrandom_seeds(num_comparisons, plot_data=False):
                 gamma=gamma,
                 mu=mu,
                 init=init,
+                initial_state_dict=INITIAL_STATE_DICT,
                 q=100,
                 adherence=1.0,
                 seeds=random_seeds[:i]
@@ -329,6 +344,7 @@ def random_vs_nonrandom_seeds(num_comparisons, plot_data=False):
                 gamma=gamma,
                 mu=mu,
                 init=init,
+                initial_state_dict=INITIAL_STATE_DICT,
                 q=100,
                 adherence=1.0,
                 seeds=non_random_seeds[:i]
@@ -419,7 +435,7 @@ def compare_infections_adherence(adherence, plot_data=False):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, num_seeds=NUM_SEEDS,
-            beta=beta, gamma=gamma, mu=mu, init=init, q="r"
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT, q="r"
         )[2]
         T_runs.append(data1[0])
         Y_runs_full_adherence.append(data1[1])
@@ -428,7 +444,7 @@ def compare_infections_adherence(adherence, plot_data=False):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, num_seeds=NUM_SEEDS,
-            beta=beta, gamma=gamma, mu=mu, init=init,q="r", adherence=adherence
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT, q="r", adherence=adherence
         )[2]
         Y_runs_partial_adherence.append(data2[1])
 
@@ -474,7 +490,7 @@ def r_quarantine(plot_data=False):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, seeds=NUM_SEEDS,
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
              q="r", adherence=1.0
         )[2]
         T_runs.append(data1[0])
@@ -484,7 +500,7 @@ def r_quarantine(plot_data=False):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, 
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
              q=False
         )[2]
         Y_runs_noquarantine.append(data2[1])
@@ -531,7 +547,7 @@ def permanent_quarantine(plot_data=False, num_trials=25):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, seeds=NUM_SEEDS,
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
              q=T, adherence=1.0
         )[2]
         T_runs.append(data1[0])
@@ -541,7 +557,7 @@ def permanent_quarantine(plot_data=False, num_trials=25):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, 
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
              q=False
         )[2]
         Y_runs_noquarantine.append(data2[1])
@@ -582,7 +598,7 @@ def fj_quarantine(num_trials=25):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, seeds=NUM_SEEDS,
-            beta=beta, gamma=gamma, mu=mu, init=init,
+            beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
             q_mech=("FJ", 1.25), q=True, adherence=1.0
         )[2]
         T_runs.append(data[0])
@@ -684,11 +700,16 @@ def rc():
     # Obtain weighted adjacency matrix from social network for activation probabilities
     A_weighted = nx.to_numpy_array(rc_social, weight='weight')
 
+    # Fixed initial infected group (see FIX_INITIAL_INFECTED): built on rc_contact's own nodes, since
+    # INITIAL_STATE_DICT covers the module-level contact_network instead
+    rc_initial_state = (SIR.fixed_initial_state(rc_contact, init, seed=INITIAL_INFECTED_SEED)
+                        if FIX_INITIAL_INFECTED else None)
+
     # Obtain infection curve from simulation data
     data = SIR.Simulate_SIR(
         contact_network=rc_contact,
         social_network=rc_social,
-        T=T, beta=beta, gamma=gamma, mu=mu, init=init, seeds=NUM_SEEDS,
+        T=T, beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=rc_initial_state, seeds=NUM_SEEDS,
         q=True, adherence=1.0, lt_threshold=None, p=A_weighted
     )[2]
 
@@ -728,7 +749,7 @@ def plot_newly_infected():
         state_dynamics = SIR.Simulate_SIR(
             contact_network=cn_copy,
             social_network=sn_copy,
-            T=T, beta=beta, gamma=gamma, mu=mu, init=init,
+            T=T, beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
             q=q, adherence=1.0, seeds=NUM_SEEDS
         )[4]
 
@@ -822,7 +843,7 @@ def plot_information_dynamics(plot_data=False):
         result = SIR.Simulate_SIR(
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
-            T=T, beta=beta, gamma=gamma, mu=mu, init=init,
+            T=T, beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
             q="r", adherence=1.0, begin_q=split_point,
             seeds=NUM_SEEDS
         )
@@ -860,7 +881,7 @@ def plot_informed_infected_overlap(plot_data=False, num_trials=25, begin_q=30):
         result = SIR.Simulate_SIR(
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
-            T=T, beta=beta, gamma=gamma, mu=mu, init=init,
+            T=T, beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
             q="r", adherence=1.0, begin_q=begin_q,
             seeds=NUM_SEEDS
         )
@@ -931,7 +952,7 @@ def misinformation_dynamics(plot_data=False, num_trials=10, adherence=0.8, misin
             result = SIR.Simulate_SIR(
                 contact_network=deepcopy(contact_network),
                 social_network=deepcopy(social_network),
-                T=T, beta=beta, gamma=gamma, mu=mu, init=init,
+                T=T, beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
                 q="r", adherence=adherence, begin_q=begin_q, seeds=NUM_SEEDS,
                 misinfo=bool(opts), misinfo_seeds=misinfo_seeds, **opts
             )
@@ -973,7 +994,8 @@ def run_simulations():
     return data0, data1, data2, data3, data4, data5, data6
 
 def SIR_pickle_dump(filename='experiment_data/pickles.pkl'):
-    presets = {'T': T, 'beta': beta, 'gamma': gamma, 'mu': mu, 'init': init}
+    presets = {'T': T, 'beta': beta, 'gamma': gamma, 'mu': mu, 'init': init,
+               'fix_initial_infected': FIX_INITIAL_INFECTED, 'initial_infected_seed': INITIAL_INFECTED_SEED}
 
     data = run_simulations()
 

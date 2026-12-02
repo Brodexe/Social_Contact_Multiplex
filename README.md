@@ -256,7 +256,8 @@ misinfo_mode="takeover", misinfo_val=None)` is the main entry point.
     delegating to `find_seeds.find_seed_set`, or None/0 for no spread);
     `begin_q` delays the start of spread/quarantine; `initial_state_dict`
     lets a caller supply an explicit S/I/R assignment instead of sampling
-    from `init`.
+    from `init` (see `fixed_initial_state` below to keep it the same in
+    every run).
   - `misinfo=True` adds competing misinformation (off by default, when
     nothing else changes). Misinformation spreads on the social network by
     the same mechanism as information (`misinfo_val` is its own IC p / LT
@@ -282,6 +283,18 @@ misinfo_mode="takeover", misinfo_val=None)` is the main entry point.
     misinformed_series)`; `misinformed_series` holds empty lists when
     misinfo is off.
 
+`fixed_initial_state(contact_network, init, seed=42)` builds an
+`initial_state_dict` that comes out the same every time it is called, so
+that every run starts from the same group of initially infected people.
+Each node is infected with probability `init`, as in Simulate_SIR's own
+random start, but the draw uses a private RNG seeded with `seed`. So the same
+nodes, `init` and `seed` always give the same group, in every trial and in
+every separate script run, and the global numpy random stream is left
+alone. Each node keeps its draw whatever `init` is, so on the same nodes a
+larger `init` only adds people to the group. mean_field_approx.py
+(`fix_initial_infected`) and SIR_examples.py (`FIX_INITIAL_INFECTED`) use
+it.
+
 Depends on find_seeds.py, correlated_graphs.py, and IM.py.
 
 
@@ -291,6 +304,19 @@ configurations, aggregates over repeated trials, and produces
 publication-styled matplotlib figures saved under result_figures/. Builds a
 shared Erdos-Renyi contact network (n=200, p=0.05, seed=42) and a correlated
 social network at import time.
+
+Fixed initial infected group: with the module-level boolean
+`FIX_INITIAL_INFECTED = True` (the default), `INITIAL_STATE_DICT` is built
+once at import with `SIR.fixed_initial_state(contact_network, init,
+seed=INITIAL_INFECTED_SEED)` and passed as `initial_state_dict` to every
+Simulate_SIR call. Every trial of every experiment, and both sides of each
+quarantine vs. no-quarantine comparison, then start from the same infected
+people, so the std bands reflect only the epidemic and information dynamics.
+`rc()` builds its own group the same way on its Reality Commons contact
+network. Set `FIX_INITIAL_INFECTED = False` to draw a fresh random group in
+every trial (the earlier behavior). Change `INITIAL_INFECTED_SEED` (default
+42) to pick a different fixed group. `SIR_pickle_dump` records both values
+in its presets.
 
 Current top-level functions:
   - `informed_vs_noninformed(plot_data=False)` — q=True vs. q=False, 25
@@ -503,6 +529,23 @@ fragile to a wrong argument count).
     experiment_data/yjmob{file_index}_runs.txt.
   - "sensitivity analysis mode": argv = [seeds_literal, init, write_file]
     (seeds parsed via ast.literal_eval); pre-quarantine only, no split.
+
+Fixed initial infected group: with the module-level boolean
+`fix_initial_infected = True` (the default), every run starts the epidemic
+from the same group of initially infected people. The `initial_state_dict`
+passed to SIR.Simulate_SIR is fixed across runs with
+`SIR.fixed_initial_state(contact_graph, init, seed=initial_infected_seed)`.
+Run-to-run differences in the fitted weights then come from the epidemic and
+information dynamics, not from which nodes were infected at t = 0. The group
+depends only on the node labels, `init` and `initial_infected_seed`. So it
+stays the same in the density sweep, where the contact graph's edges change,
+and it only gains people when `init` is raised in the init sweep. Epidemic
+states carried over from a previous run (YJMOB intervals 1-4, via
+mfa_initial_state.pkl) take precedence, because those runs continue an
+epidemic already under way. Set `fix_initial_infected = False` to draw a
+fresh random group from `init` in every run (the earlier behavior). Change
+`initial_infected_seed` (default 42) to pick a different fixed group. With
+`verbose`, each run prints the group it uses.
 
 Optional noise injection (module-level `noisy_data`, `noise_type`
 "gaussian"/"poisson", `gaussian_noise_scale`, `poisson_noise_scale`) perturbs

@@ -95,6 +95,22 @@ beta = 0.15  # Infection rate
 gamma = 0.07  # Recovery rate
 mu = 0.05  # Immunity loss rate
 init = 0.1 # Initial infected portion
+
+# Fixed initial infected group (reviewer request).
+#   True:  every run of this script starts the epidemic from the SAME group of initially infected
+#          individuals. The initial_state_dict passed to SIR.Simulate_SIR is fixed across runs by
+#          SIR.fixed_initial_state, so run-to-run differences in the fitted weights come from the
+#          epidemic and information dynamics, not from which nodes happened to be infected at t = 0.
+#   False: each run draws a fresh random infected group (each node infected with probability init),
+#          as before this option existed.
+# The group depends only on the contact graph's node labels, init and initial_infected_seed, so it stays the same
+# when the contact graph's edges change (e.g. the density sweep in mfa_drive_compute.py). It grows when
+# init grows (the smaller-init groups are subsets of it). Epidemic states carried over from a previous run (YJMOB
+# intervals 1-4, loaded from mfa_initial_state.pkl) take precedence over this option, because those runs continue
+# an epidemic that is already under way.
+fix_initial_infected = True
+initial_infected_seed = 42  # Picks the fixed group; change it to get a different group (still the same in every run)
+
 q = "r"  # Quarantine type: indiviuals restore edges when recovered
 split_point = None  # Set to None if you want to optimize over the full SIR simulation, or a specific time point to split the optimization
 density_social = None  # Set to None for default density, or an integer number of edges in the social graph
@@ -205,6 +221,16 @@ except (FileNotFoundError, OSError, ValueError, nx.NetworkXError) as e:
 
     nx.write_gml(contact_graph, "experiment_data/mfa_contact.gml")
     nx.write_gml(social_graph, "experiment_data/mfa_social.gml")
+
+# Fix the initial state dict across runs (see fix_initial_infected above). Only fills it in when no
+# carried-over epidemic state was loaded; with fix_initial_infected = False, initial_states stays None
+# and Simulate_SIR draws a random infected group from init.
+if fix_initial_infected and initial_states is None:
+    initial_states = SIR.fixed_initial_state(contact_graph, init, seed=initial_infected_seed)
+    if verbose:
+        initially_infected = [u for u, s in initial_states.items() if s == 1]
+        print(f"Fixed initial infected group (seed={initial_infected_seed}, init={init}): "
+              f"{len(initially_infected)} nodes {initially_infected}")
 
 SIR_results = SIR.Simulate_SIR(
     contact_network=deepcopy(contact_graph),
