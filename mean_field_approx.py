@@ -115,9 +115,9 @@ q = "r"  # Quarantine type: indiviuals restore edges when recovered
 split_point = None  # Set to None if you want to optimize over the full SIR simulation, or a specific time point to split the optimization
 density_social = None  # Set to None for default density, or an integer number of edges in the social graph
 noisy_data = False  # If True, add measurement noise to newly infected/recovered measurements
-noise_type = "gaussian"  # "gaussian" or "poisson" (used only when noisy_data is True)
-gaussian_noise_scale = 0    # Gaussian noise scale: std of added noise = gaussian_noise_scale * sqrt(p(1-p)/n) (used only when noise_type == "gaussian")
-poisson_noise_scale = 0  # Poisson noise scale: variance of added noise = poisson_noise_scale * (true count) (used only when noise_type == "poisson")
+noise_type = "gaussian"  # "gaussian" or "poisson" (used only when noisy_data is True). Both noise-models are mean-centered
+gaussian_noise_scale = 0  
+poisson_noise_scale = 0 
 
 # YJMOB mode: First, run optimization for each time interval separately
 #             Next, run optimization over the entire time period with split at the QUARANTINE boundary
@@ -324,6 +324,7 @@ for _t in range(T):
     else:
         _r = sum(1 for node in contact_graph.nodes() if true_dynamics[0][node] == 2) / n
         _i = sum(1 for node in contact_graph.nodes() if true_dynamics[0][node] == 1) / n
+        
     if noisy_data:
         if noise_type == "poisson":
             lam_r = max(_r * n / poisson_noise_scale, 0)
@@ -345,12 +346,10 @@ def given_at_time(time):
 
 # New infections time-series step; use state dict
 def y_true(time):
-    # if time == 0:
-    #     return sum(1 for node in contact_graph.nodes() if true_dynamics[0][node] == 1) / n
-    # return sum(1 for node in contact_graph.nodes() if true_dynamics[time][node] == 1
-    #            and true_dynamics[time - 1][node] != 1) / n
-    x1, x2, _ = given_at_time(time)
-    return (true_w[time][0] * x1) * (x2 - true_w[time][1])
+    if time == 0:
+        return sum(1 for node in contact_graph.nodes() if true_dynamics[0][node] == 1) / n
+    return sum(1 for node in contact_graph.nodes() if true_dynamics[time][node] == 1
+               and true_dynamics[time - 1][node] != 1) / n
 
 # Use model to compute newly infected step
 def y_model(time):

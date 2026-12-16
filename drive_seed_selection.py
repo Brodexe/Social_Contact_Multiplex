@@ -182,10 +182,8 @@ def _initialize_modules(methods, contact_path, social_path):
 #   python drive_seed_selection.py robustness [hill-climb] [milp] [random] [--plot-only]
 # Runs on every rc_contact_network_bin{b}.gml, b in ROBUSTNESS_BINS (paired with
 # asm.SOCIAL_NETWORK_PATH). Results are keyed (cascade, seed_fraction, bin).
-CASCADE_TIMES   = [None, 5, 10, 15]          # batch intervals; None = no cascade
-SEED_FRACTIONS  = [round(0.1 * i, 2) for i in range(6, 10)]   # 60%, 70%, 80%, 90% of n. 
-#              Lower fractions shown to be too small to be interesting on the rc networks.
-#              At 100%, no difference expected between methods, so it's omitted.
+CASCADE_TIMES   = [None, 5, 10, 15, 20]          # batch intervals; None = no cascade
+SEED_FRACTIONS = [0.10, 0.15, 0.20, 0.25, 0.30]
 ROBUSTNESS_BINS = list(range(9, 19))         # rc_contact_network_bin9 ... bin18
 # True: each heatmap cell is one color, the mean improvement over the contact networks.
 # False: each cell is split into len(ROBUSTNESS_BINS) vertical slices, one per network.

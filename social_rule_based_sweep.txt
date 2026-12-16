@@ -1,0 +1,45 @@
+# [degree, coreness]
+
+# rc_contact_network_bin9 (n = 46; seen 628 / 2700 times)
+rule: 2 4
+bins: 5 5
+
+# rc_contact_network_bin10 (n = 59; seen 725 / 3300 times)
+rule: 4 4
+bins: 5 5
+
+# rc_contact_network_bin11 (n = 57; seen 722 / 3300 times)
+rule: 2 4
+bins: 5 5
+
+# rc_contact_network_bin12 (n = 59; seen 736 / 3300 times)
+rule: 4 4
+bins: 5 5
+
+# rc_contact_network_bin13 (n = 63; seen 703 / 3600 times)
+rule: 2 4
+bins: 5 5
+
+# rc_contact_network_bin14 (n = 59; seen 708 / 3300 times)
+rule: 3 4
+bins: 5 5
+
+# rc_contact_network_bin15 (n = 57; seen 712 / 3300 times)
+rule: 2 4
+bins: 5 5
+
+# rc_contact_network_bin16 (n = 58; seen 913 / 3300 times)
+rule: 4 4
+bins: 5 5
+
+# rc_contact_network_bin17 (n = 55; seen 704 / 3300 times)
+rule: 3 4
+bins: 5 5
+
+# rc_contact_network_bin18 (n = 41; seen 504 / 2400 times)
+rule: 4 4
+bins: 5 5
+
+# mean over bins [9, 10, 11, 12, 13, 14, 15, 16, 17, 18], snapped to the nearest bin (raw mean: 3 4)
+rule: 3 4
+bins: 5 5

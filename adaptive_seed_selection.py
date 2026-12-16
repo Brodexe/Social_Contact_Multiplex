@@ -44,7 +44,7 @@ Gamma  = 2      # Shape parameter: higher values skew beta toward beta_R
 adherence = 1.0
 num_simulations = 30
 
-batch_interval = 2  # Seeds and cost updated once every batch_interval steps
+batch_interval = 10  # Seeds and cost updated once every batch_interval steps
 information_spread = True
 
 q = "r"
@@ -224,7 +224,7 @@ def initialize(network=None, social=None):
     n                  = len(contact_network.nodes())
     initial_social     = deepcopy(social_network)
 
-    K = int((3/4) * n)  # Number of seeds to select at each batch
+    K = int((1/5) * n)  # Number of seeds to select at each batch
 
     for beta_map in global_betas:
         compute_beta_clustering(beta_map, initial_contact)
@@ -274,20 +274,80 @@ def send_to_cytoscape(tagged_network, title="Contact Network"):
 # total_edges: integer number of edges in the original contact network
 # live_edges: array EDGES that are live at each step
 # seed_set_size: integer size of the seed set
+def _cost_window_start(t_cur):
+    """First step of the cost window ending at t_cur. Only cost since the most recent batch
+    selection is accumulated. When seeds are reselected every single step (batch_interval
+    == 1) there is no distinct batch to window against, so the window is the entire history."""
+    if batch_interval == 1:
+        return 0
+    return (t_cur // batch_interval) * batch_interval
+
+
+def _cost_weights(t_cur):
+    """(alpha_w, beta_w) normalizing the infection and edge terms of the window ending at t_cur.
+    g: no-quarantine counterfactual bound (see baseline_infections) -- more
+    quarantine can only ever reduce infections, so this is a true upper bound.
+    h: static worst case instead -- N steps into the batch, the most edge cost
+    you could possibly have incurred is N * (sum of every edge's removal cost),
+    i.e. every edge in the graph gone at every step. A full-quarantine simulated
+    "counterfactual" bound doesn't actually bound this: aggressive quarantine
+    suppresses spread so effectively that it can rack up LESS cumulative edge
+    cost than a realistic, imperfect policy that lets the epidemic reach more
+    nodes over the window -- letting the real numerator exceed that "bound"."""
+    window_start = _cost_window_start(t_cur)
+    # cost of losing every edge in one step
+    edge_cost_bound = sum(data.get('weight', 1) for _, _, data in initial_contact.edges(data=True))
+    g = sum(max(run[t] for run in baseline_runs) for t in range(window_start, t_cur + 1))
+    h = (t_cur - window_start + 1) * edge_cost_bound
+    return (1 / g if g > 0 else 1.0), (1 / h if h > 0 else 1.0)
+
+
+def _absorbed(sim_index, t_cur, state):
+    """True when no node is infected in state (the state at t_cur) and no infection is
+    injected after t_cur. With no infected node nobody can be infected or quarantine again,
+    so every edge stays live and every later batch costs exactly 0. (A zero-cost batch alone
+    is not enough: an infected, uninformed node can go a whole batch without infecting anyone.)"""
+    if any(s == 1 for s in state.values()):
+        return False
+    return not any(infection_candidates[sim_index][k]
+                   for k, t in enumerate(injection_times) if t > t_cur)
+
+
+def _finish_absorbed_run(t_cur, dynamics, live_edges, newly, newly_frac, edge_counts,
+                         cost_lst, infection_term_lst, edge_term_lst, alpha_w_lst, beta_w_lst):
+    """Fill steps t_cur+1 .. T-1 of an absorbed run (see _absorbed) in place, without
+    simulating: no new infections, every edge live, and zero cost and zero cost elements at
+    each remaining batch boundary. alpha_w / beta_w do not depend on the run, so they keep
+    their real values. Recovered nodes still lose immunity (R -> S w.p. mu), so dynamics stays
+    a faithful sample of the state history. Returns the number of batches padded."""
+    print(f"  absorbed at t={t_cur}: no infected nodes left, remaining costs are 0")
+    all_edges = list(initial_contact.edges())
+    state = dynamics[-1]
+    padded_batches = 0
+    for t in range(t_cur + 1, T):
+        state = {u: (0 if s == 2 and random.random() < mu else s) for u, s in state.items()}
+        dynamics.append(state)
+        live_edges.append(all_edges)
+        newly.append(0)
+        newly_frac.append(0.0)
+        edge_counts.append(initial_edge_count)
+        if (t + 1) % batch_interval == 0 or t == T - 1:
+            alpha_w, beta_w = _cost_weights(t)
+            cost_lst.append(0.0)
+            infection_term_lst.append(0)
+            edge_term_lst.append(0)
+            alpha_w_lst.append(alpha_w)
+            beta_w_lst.append(beta_w)
+            padded_batches += 1
+    return padded_batches
+
+
 def global_cost_function(newly_infected, live_edges, seed_set_size, t_cur):
     all_edges = initial_contact.edges()
 
     edge_cost_dict = {(u, v): data.get('weight', 1) for u, v, data in initial_contact.edges(data=True)}
-    edge_cost_bound = sum(edge_cost_dict.values())  # cost of losing every edge in one step
 
-    # Only accumulate cost since the most recent batch selection. When seeds are
-    # reselected every single step (batch_interval == 1) there is no distinct batch
-    # to window against, so fall back to summing over the entire history instead.
-    if batch_interval == 1:
-        window_start = 0
-    else:
-        window_start = (t_cur // batch_interval) * batch_interval
-    window_len = t_cur - window_start + 1
+    window_start = _cost_window_start(t_cur)
 
     total_edge_removal_cost = 0
     # Compute sum of removed edges at each time step since the last batch selection
@@ -300,20 +360,7 @@ def global_cost_function(newly_infected, live_edges, seed_set_size, t_cur):
     newly_infected_sum = np.sum(newly_infected[window_start:t_cur + 1])
 
     # Adjust penalty weights so that each term contributes equally to cost function.
-    # g: no-quarantine counterfactual bound (see baseline_infections) -- more
-    # quarantine can only ever reduce infections, so this is a true upper bound.
-    # h: static worst case instead -- N steps into the batch, the most edge cost
-    # you could possibly have incurred is N * (sum of every edge's removal cost),
-    # i.e. every edge in the graph gone at every step. A full-quarantine simulated
-    # "counterfactual" bound doesn't actually bound this: aggressive quarantine
-    # suppresses spread so effectively that it can rack up LESS cumulative edge
-    # cost than a realistic, imperfect policy that lets the epidemic reach more
-    # nodes over the window -- letting the real numerator exceed that "bound".
-    g = sum(max(run[t] for run in baseline_runs) for t in range(window_start, t_cur + 1))
-    h = window_len * edge_cost_bound
-
-    alpha_w = 1 / g if g > 0 else 1.0
-    beta_w = 1 / h if h > 0 else 1.0
+    alpha_w, beta_w = _cost_weights(t_cur)
     gamma_w = 1 / (n)
 
     # cost_elements carries alpha_w/beta_w alongside the raw sums so downstream
@@ -474,6 +521,19 @@ def hill2():
                 last_batch_cost = cost
                 accepted_seed_sets.append([j for j in all_nodes if seed_vec[j] == 1])
                 decision_edges.append(list(live_edge_at_time[t_cur]))
+
+                # Absorbed: every later batch costs 0, so stop simulating. Every set ties at
+                # cost 0, so the accepted set is frozen for the remaining batches.
+                if cost == 0 and _absorbed(i, t_cur, states_at_time[-1]):
+                    padded = _finish_absorbed_run(
+                        t_cur, states_at_time, live_edge_at_time, newly_infected_at_time,
+                        newly_infected_frac_per_sim, edge_counts, cost_lst, infection_term_lst,
+                        edge_term_lst, alpha_w_lst, beta_w_lst)
+                    accepted = accepted_seed_sets[-1]
+                    batch_seed_sets.extend(list(accepted) for _ in range(padded))
+                    accepted_seed_sets.extend(list(accepted) for _ in range(padded))
+                    decision_edges.extend(list(initial_contact.edges()) for _ in range(padded))
+                    break
 
                 #--------------
                 #
@@ -779,6 +839,14 @@ def rule_based(accepted_seed_sets=None, decision_edges=None, levels=RB_QUANTILE_
                 alpha_w_lst.append(cost_elements[3])
                 beta_w_lst.append(cost_elements[4])
 
+                # Absorbed: every later batch costs 0, so stop simulating.
+                if cost == 0 and _absorbed(i, t_cur, full_dynamics[-1]):
+                    _finish_absorbed_run(
+                        t_cur, full_dynamics, full_live_edges, newly_infected_per_sim,
+                        newly_infected_frac_per_sim, edge_counts, cost_lst, infection_term_lst,
+                        edge_term_lst, alpha_w_lst, beta_w_lst)
+                    break
+
         winner_sets.append(seed_set)
         all_cost_curves.append(cost_lst)
         all_infection_term_curves.append(infection_term_lst)
@@ -899,6 +967,14 @@ def degree_based_selection():
                 edge_term_lst.append(cost_elements[1])
                 alpha_w_lst.append(cost_elements[3])
                 beta_w_lst.append(cost_elements[4])
+
+                # Absorbed: every later batch costs 0, so stop simulating.
+                if cost == 0 and _absorbed(i, t_cur, full_dynamics[-1]):
+                    _finish_absorbed_run(
+                        t_cur, full_dynamics, full_live_edges, newly_infected_per_sim,
+                        newly_infected_frac_per_sim, edge_counts, cost_lst, infection_term_lst,
+                        edge_term_lst, alpha_w_lst, beta_w_lst)
+                    break
 
         winner_sets.append(seed_set)
         all_cost_curves.append(cost_lst)
@@ -1026,6 +1102,14 @@ def social_degree_based(mode="total"):
                 edge_term_lst.append(cost_elements[1])
                 alpha_w_lst.append(cost_elements[3])
                 beta_w_lst.append(cost_elements[4])
+
+                # Absorbed: every later batch costs 0, so stop simulating.
+                if cost == 0 and _absorbed(i, t_cur, full_dynamics[-1]):
+                    _finish_absorbed_run(
+                        t_cur, full_dynamics, full_live_edges, newly_infected_per_sim,
+                        newly_infected_frac_per_sim, edge_counts, cost_lst, infection_term_lst,
+                        edge_term_lst, alpha_w_lst, beta_w_lst)
+                    break
 
         winner_sets.append(seed_set)
         all_cost_curves.append(cost_lst)
@@ -1201,6 +1285,14 @@ def social_rule_based(accepted_seed_sets=None, bins=3):
                 alpha_w_lst.append(cost_elements[3])
                 beta_w_lst.append(cost_elements[4])
 
+                # Absorbed: every later batch costs 0, so stop simulating.
+                if cost == 0 and _absorbed(i, t_cur, full_dynamics[-1]):
+                    _finish_absorbed_run(
+                        t_cur, full_dynamics, full_live_edges, newly_infected_per_sim,
+                        newly_infected_frac_per_sim, edge_counts, cost_lst, infection_term_lst,
+                        edge_term_lst, alpha_w_lst, beta_w_lst)
+                    break
+
         winner_sets.append(seed_set)
         all_cost_curves.append(cost_lst)
         all_infection_term_curves.append(infection_term_lst)
@@ -1319,6 +1411,14 @@ def random_seed_selection():
                 edge_term_lst.append(cost_elements[1])
                 alpha_w_lst.append(cost_elements[3])
                 beta_w_lst.append(cost_elements[4])
+
+                # Absorbed: every later batch costs 0, so stop simulating.
+                if cost == 0 and _absorbed(i, t_cur, full_dynamics[-1]):
+                    _finish_absorbed_run(
+                        t_cur, full_dynamics, full_live_edges, newly_infected_per_sim,
+                        newly_infected_frac_per_sim, edge_counts, cost_lst, infection_term_lst,
+                        edge_term_lst, alpha_w_lst, beta_w_lst)
+                    break
 
         winner_sets.append(seed_set)
         all_cost_curves.append(cost_lst)
