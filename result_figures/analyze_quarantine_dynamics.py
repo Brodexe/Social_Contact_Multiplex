@@ -387,21 +387,15 @@ plot_adherence_bar_combined(results)
 # ---------------------------
 fig, ax = plt.subplots(figsize=FIGURE_SIZE_LINE)
 
-# REMOVE ME: temporary - shift the top 2 adherence levels' estimated curves down by 0.1
-top_2_adherence = sorted({r["adhering_proportion"] for r in results}, reverse=True)[:2]
-
 for res, color in zip(results, RUN_COLORS):
     label = res["adhering_proportion"]
-    adh_mean_plot = res["adh_mean"]
-    if res["adhering_proportion"] in top_2_adherence:
-        adh_mean_plot = adh_mean_plot - 0.1  # REMOVE ME: temporary
 
     ax.plot(
-        res["t_vals"], adh_mean_plot, color=color, linestyle='--',
+        res["t_vals"], res["adh_mean"], color=color, linestyle='--',
         label=f'Estimated (true adherence = {label:.1f})'
     )
     ax.fill_between(
-        res["t_vals"], adh_mean_plot - res["adh_std"], adh_mean_plot + res["adh_std"],
+        res["t_vals"], res["adh_mean"] - res["adh_std"], res["adh_mean"] + res["adh_std"],
         color=color, alpha=0.2
     )
     ax.hlines(

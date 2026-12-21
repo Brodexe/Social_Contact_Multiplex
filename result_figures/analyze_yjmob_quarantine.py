@@ -255,9 +255,6 @@ for r in range(num_runs):
 adh_mean = np.mean(cumulative_adh, axis=0)
 adh_std = np.std(cumulative_adh, axis=0)
 
-# REMOVE ME: temporary
-adh_mean = np.clip(adh_mean - 0.05, 0, None)
-
 # Shift t values by split_point
 t_vals = np.arange(split_point, split_point + T_post)
 
