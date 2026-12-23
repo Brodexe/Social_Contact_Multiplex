@@ -9,12 +9,15 @@ Uses the setup of drive_seed_selection.py's correlation ablation: the contact la
 rc_contact_network_bin{CORRELATION_BIN}.gml is held fixed and the social layer
 (asm.SOCIAL_NETWORK_PATH) is relabeled onto it for each (social, contact) cell of the
 high/low x high/low matrix (Correlate3.partial_rank_mapping, top/bottom
-CORRELATION_EXTREME_FRACTION of nodes), with cascade time CORRELATION_CASCADE.
+CORRELATION_EXTREME_FRACTION of nodes), plus a random-placement, no-correlation baseline
+(Correlate3.random_mapping).
 
-For each condition the SIRS model (SIR.Simulate_SIR) is run with quarantine (q = asm.q)
-from one fixed seed set of asm.K random nodes per simulation, which is never reselected.
-Everything else (T, beta maps, gamma, mu, init, adherence, injections, number of
-simulations) is adaptive_seed_selection's default. A no-quarantine run (q = False, no
+For each condition the SIRS model (SIR.Simulate_SIR) is run once over all T steps with
+quarantine (q = asm.q), information spreading on the social layer from one fixed seed set
+of asm.K random nodes per simulation, which is never reselected. There are no batches:
+the contact network, quarantine state and informed set carry through the whole run.
+Everything else (T, beta maps, gamma, mu, init, adherence, number of simulations) is
+adaptive_seed_selection's default; mid-run injected infections are not supported. A no-quarantine run (q = False, no
 seeds) is made too. SIRS spreads only on the contact layer, so without quarantine the
 social layer's placement has no effect: that run is made once and drawn as one curve
 for every condition.
@@ -48,10 +51,10 @@ import Correlate3
 
 # Correlation-experiment settings, copied from drive_seed_selection.py (importing that
 # script runs its main experiment, so they can't be imported). Keep them in step.
-CORRELATION_CONDITIONS       = [("high", "high"), ("high", "low"), ("low", "high"), ("low", "low")]
+CORRELATION_CONDITIONS       = [("high", "high"), ("high", "low"), ("low", "high"), ("low", "low"),
+                                cost_curve_store.RANDOM_PLACEMENT]
 CORRELATION_EXTREME_FRACTION = 0.25
-CORRELATION_CASCADE          = 5
-CORRELATION_BIN              = 10
+CORRELATION_BIN             = 10
 CORRELATION_SEED             = 123   # fixed so every condition's social layer is reproducible
 
 # Simulation i reseeds `random` and `np.random` with RUN_SEED + i, so every condition and the
@@ -62,17 +65,30 @@ STORE_PATH = "correlation_cost.pkl"
 SAVE_PATH  = "capstone_result_figures/correlation_cost.pdf"
 
 NO_QUARANTINE_KEY  = "no-quarantine"
-CONDITION_COLORS   = ["C0", "C1", "C2", "C4"]   # one per CORRELATION_CONDITIONS entry
+CONDITION_COLORS   = ["C0", "C1", "C2", "C4", "C5"]   # one per CORRELATION_CONDITIONS entry
 NO_QUARANTINE_COLOR = "0.3"
 TERM_TITLES = ("Infection Term", "Edge-Loss Term")
+INSET_STEPS = 20   # the inset zooms on timesteps 0 .. INSET_STEPS-1
+# Inset (x0, y0, width, height) in axes fraction, one per TERM_TITLES panel. The main y-axis
+# is [0, 1] (each term is capped at 1), so y0 and height are also cost values: each box sits
+# in empty space after day 20, above the no-quarantine mean (infection) or below the
+# quarantine means (edge loss).
+INSET_BOUNDS = ((0.36, 0.55, 0.62, 0.42), (0.36, 0.07, 0.62, 0.36))
+# Inset y-min per panel; None fits it to the mean curves. The edge-loss inset starts at 0.4
+# to zoom on the quarantine curves' peak, leaving out the no-quarantine line at 0.
+INSET_YMINS = (None, 0.4)
 
 
 # ── correlation conditions (same as drive_seed_selection.py) ─────────────────
 def _social_for_condition(contact, social, social_group, contact_group):
-    """Relabel `social` onto `contact`'s nodes for one (social, contact) high/low cell, as
-    drive_seed_selection._social_for_condition does. The contact layer is held fixed and the
-    SOCIAL layer is relabeled, so the group arguments swap relative to partial_rank_mapping's
-    names (its G is the fixed reference and its H the graph being relabeled)."""
+    """Relabel `social` onto `contact`'s nodes for one (social, contact) high/low cell, or at
+    random for cost_curve_store.RANDOM_PLACEMENT, as drive_seed_selection._social_for_condition
+    does. The contact layer is held fixed and the SOCIAL layer is relabeled, so the group
+    arguments swap relative to partial_rank_mapping's names (its G is the fixed reference and
+    its H the graph being relabeled)."""
+    if (social_group, contact_group) == cost_curve_store.RANDOM_PLACEMENT:
+        relabeled, _ = Correlate3.random_mapping(G=contact, H=social, random_seed=CORRELATION_SEED)
+        return relabeled
     relabeled, _ = Correlate3.partial_rank_mapping(
         G=contact, H=social,
         social_group=contact_group,   # group of G (= contact layer here)
@@ -117,14 +133,15 @@ def run_sirs(social, quarantine):
     """asm.num_simulations SIRS runs on asm.initial_contact with `social` as the social layer.
     Returns (infection_terms, edge_terms), each an array of shape (num_simulations, T).
 
+    Each simulation is ONE Simulate_SIR call over all asm.T steps: the contact network, who
+    is quarantining, and who is informed carry through the whole run, so an edge comes back
+    only when that person's own quarantine ends (q = asm.q), never at an artificial boundary.
+
     quarantine=True: q = asm.q, with information spreading on `social` from a fixed set of
-    asm.K random seeds. As in adaptive_seed_selection's methods, each Simulate_SIR call covers
-    one cascade window of asm.batch_interval steps and restarts the informed set from the seeds.
-    quarantine=False: q = False and no seeds."""
-    if asm.information_spread:
-        call_every, t_call = asm.batch_interval, asm.batch_interval
-    else:
-        call_every, t_call = 1, 0   # T=0: seeds only, no spread (as in the methods)
+    asm.K random seeds for the whole run. quarantine=False: q = False and no seeds."""
+    if any(any(c) for c in asm.infection_candidates):
+        raise ValueError("introduced_infections injects infections mid-run, which a single "
+                         "Simulate_SIR call over T steps cannot do; set its fraction to 0")
 
     nodes = list(asm.initial_contact.nodes())
     infection_curves, edge_curves = [], []
@@ -135,32 +152,24 @@ def run_sirs(social, quarantine):
         state = asm.make_initial_state(asm.initial_contact)
         # Drawn with or without quarantine so both use the same random streams afterwards.
         seed_set = random.sample(nodes, asm.K)
-        social_network = deepcopy(social)
 
-        dynamics, live_edges, newly_infected = [], [], []
+        results = SIR.Simulate_SIR(
+            contact_network=deepcopy(asm.initial_contact), social_network=deepcopy(social),
+            T=asm.T,
+            beta=asm.global_betas[i], gamma=asm.gamma, mu=asm.mu, init=asm.init,
+            q=asm.q if quarantine else False,
+            adherence=asm.adherence,
+            begin_q=0,
+            seeds=seed_set if quarantine else None,
+            initial_state_dict=state,
+        )
+        dynamics = results[4]
+        live_edges = [list(edges) for edges in results[10]]
+        assert len(dynamics) == len(live_edges) == asm.T
+
+        newly_infected = []
         infection_terms, edge_terms = [], []
         for t in range(asm.T):
-            # Same injected infections as the methods (none at the default introduced_infections)
-            if t % asm.introduced_infections[1] == 0 and t > 0:
-                for node in asm.infection_candidates[i][asm.injection_times.index(t)]:
-                    if state[node] == 2:
-                        state[node] = 1
-
-            if t % call_every == 0:
-                results = SIR.Simulate_SIR(
-                    contact_network=deepcopy(asm.initial_contact), social_network=social_network,
-                    T=t_call,
-                    beta=asm.global_betas[i], gamma=asm.gamma, mu=asm.mu, init=asm.init,
-                    q=asm.q if quarantine else False,
-                    adherence=asm.adherence,
-                    begin_q=0,
-                    seeds=seed_set if quarantine else None,
-                    initial_state_dict=state,
-                )
-                dynamics += results[4]
-                live_edges += [list(edges) for edges in results[10]]
-                state = dict(dynamics[-1])
-
             newly_infected.append(asm.given_at_time(t, dynamics, asm.initial_contact))
             inf_term, edge_term = _cost_terms(newly_infected, live_edges,
                                               len(seed_set) if quarantine else 0, t)
@@ -176,9 +185,6 @@ def run_experiment(store_path=STORE_PATH):
     contact_path = f"capstone_proj_data/rc_contact_network_bin{CORRELATION_BIN}.gml"
     print(f"[correlation-cost] Loading {contact_path}")
     asm.initialize(contact_path, asm.SOCIAL_NETWORK_PATH)
-    # Cascade time CORRELATION_CASCADE, set as drive_seed_selection._set_cascade does.
-    asm.information_spread = True
-    asm.batch_interval = CORRELATION_CASCADE
 
     observed_social = asm.initial_social
     measured = {"observed": _measured_correlation(asm.initial_contact, observed_social)}
@@ -192,14 +198,14 @@ def run_experiment(store_path=STORE_PATH):
         for cond in CORRELATION_CONDITIONS:
             social = _social_for_condition(asm.initial_contact, observed_social, *cond)
             measured[cond] = _measured_correlation(asm.initial_contact, social)
-            print(f"\n[correlation-cost] quarantine, {cond[0]} social -> {cond[1]} contact "
+            print(f"\n[correlation-cost] quarantine, {cost_curve_store._condition_label(cond)} "
                   f"(measured r = {measured[cond]:.3f})")
             curves[cond] = run_sirs(social, quarantine=True)
 
     results = {
         "curves": curves,   # key -> (infection_terms, edge_terms), each (num_simulations, T)
         "measured_correlation": measured,
-        "settings": {"T": asm.T, "K": asm.K, "n": asm.n, "cascade": CORRELATION_CASCADE,
+        "settings": {"T": asm.T, "K": asm.K, "n": asm.n,
                      "q": asm.q, "num_simulations": asm.num_simulations,
                      "contact_bin": CORRELATION_BIN, "run_seed": RUN_SEED},
     }
@@ -210,38 +216,64 @@ def run_experiment(store_path=STORE_PATH):
 
 
 # ── plotting ──────────────────────────────────────────────────────────────────
-def _plot_band(ax, curves, color, linestyle, label):
+def _plot_band(ax, curves, color, linestyle, label, linewidth=2.2, band_alpha=0.12):
     mean, std = curves.mean(axis=0), curves.std(axis=0)
     time = np.arange(len(mean))
-    ax.plot(time, mean, color=color, linestyle=linestyle, linewidth=2.2, label=label, zorder=3)
-    ax.fill_between(time, mean - std, mean + std, color=color, alpha=0.12, zorder=1)
+    ax.plot(time, mean, color=color, linestyle=linestyle, linewidth=linewidth, label=label, zorder=3)
+    ax.fill_between(time, mean - std, mean + std, color=color, alpha=band_alpha, zorder=1)
+
+
+def _add_inset(ax, series, bounds, ymin=None, steps=INSET_STEPS):
+    """Zoom on the first `steps` timesteps. The y-range fits the mean curves only (or starts
+    at `ymin` if given), so the std bands may be clipped (and are drawn fainter); that keeps
+    the means at full resolution."""
+    inset = ax.inset_axes(bounds)
+    means = []
+    for curves, color, linestyle in series:
+        _plot_band(inset, curves, color, linestyle, None, linewidth=1.8, band_alpha=0.05)
+        means.append(curves.mean(axis=0)[:steps])
+    lo, hi = np.min(means), np.max(means)
+    pad = 0.05 * (hi - lo) or 0.01
+    y_lo = lo - pad if ymin is None else ymin
+    y_hi = hi + pad
+    inset.set_xlim(0, steps - 1)
+    inset.set_ylim(y_lo, y_hi)
+    inset.set_xticks(range(0, steps, 5))
+    inset.tick_params(labelsize=11)
+    inset.grid(True, linewidth=0.3)
+    # The zoom box is the inset's region cut to the main panel's y-range, which the inset's
+    # can extend past (its padding below 0). Call after ax.set_ylim.
+    main_lo, main_hi = ax.get_ylim()
+    box_lo, box_hi = max(y_lo, main_lo), min(y_hi, main_hi)
+    ax.indicate_inset((0, box_lo, steps - 1, box_hi - box_lo), inset_ax=inset,
+                      edgecolor="0.4", alpha=0.6)
 
 
 def plot_correlation_cost(results, save_path=SAVE_PATH):
     """Left: infection term over time; right: edge-loss term over time. Each panel has one
     curve per correlation condition (with quarantine) and one dashed no-quarantine curve."""
     curves = results["curves"]
-    measured = results.get("measured_correlation", {})
 
     fig, axes = plt.subplots(1, 2, figsize=(20, 7.5), constrained_layout=True)
     for k, (ax, title) in enumerate(zip(axes, TERM_TITLES)):
+        series = []   # (curves, color, linestyle), reused by the inset
         for cond, color in zip(CORRELATION_CONDITIONS, CONDITION_COLORS):
             if cond not in curves:
                 continue
             label = f"Quarantine, {cost_curve_store._condition_label(cond)}"
-            r = measured.get(cond)
-            if r is not None and np.isfinite(r):
-                label += f" (r = {r:.2f})"
             _plot_band(ax, curves[cond][k], color, "-", label)
+            series.append((curves[cond][k], color, "-"))
         if NO_QUARANTINE_KEY in curves:
             _plot_band(ax, curves[NO_QUARANTINE_KEY][k], NO_QUARANTINE_COLOR, "--",
                        "No quarantine (any condition)")
+            series.append((curves[NO_QUARANTINE_KEY][k], NO_QUARANTINE_COLOR, "--"))
 
         ax.set_xlabel("Time (in days)")
         ax.set_ylabel("Weighted cost term")
         ax.set_title(title)
-        ax.set_ylim(bottom=0)
+        ax.set_ylim(0, 1)   # each term is capped at 1
         ax.grid(True, linewidth=0.4)
+        _add_inset(ax, series, INSET_BOUNDS[k], INSET_YMINS[k])
 
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, fontsize=13, ncols=3, loc="outside lower center")

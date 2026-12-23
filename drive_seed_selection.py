@@ -43,7 +43,8 @@ Correlation ablation
 Holds rc_contact_network_bin{CORRELATION_BIN}.gml fixed and rebuilds the social
 layer for each (social, contact) cell of the high/low x high/low matrix in
 CORRELATION_CONDITIONS (Correlate3.partial_rank_mapping, top/bottom
-CORRELATION_EXTREME_FRACTION of nodes), cascade time CORRELATION_CASCADE. Stores curves in correlation_ablation.pkl and
+CORRELATION_EXTREME_FRACTION of nodes), plus a random-placement, no-correlation baseline
+(Correlate3.random_mapping), cascade time CORRELATION_CASCADE. Stores curves in correlation_ablation.pkl and
 plots cost_curve_store.plot_correlation_ablation. Random runs once, on the
 observed social layer, and is drawn as a single curve.
 
@@ -230,8 +231,11 @@ def run_robustness_experiment(methods, contact_bins=ROBUSTNESS_BINS):
 # (social group, contact group) cells of the high/low x high/low matrix, as in
 # Correlate3.make_contact_layer_conditions: the top/bottom CORRELATION_EXTREME_FRACTION
 # of social nodes (by social degree) are rank-mapped onto the top/bottom fraction of
-# contact nodes (by contact degree); every other node is placed at random.
-CORRELATION_CONDITIONS        = [("high", "high"), ("high", "low"), ("low", "high"), ("low", "low")]
+# contact nodes (by contact degree); every other node is placed at random. Plus the
+# no-correlation baseline cost_curve_store.RANDOM_PLACEMENT (Correlate3.random_mapping),
+# where every node is placed at random.
+CORRELATION_CONDITIONS        = [("high", "high"), ("high", "low"), ("low", "high"), ("low", "low"),
+                                 cost_curve_store.RANDOM_PLACEMENT]
 CORRELATION_EXTREME_FRACTION  = 0.25
 CORRELATION_CASCADE = 5
 CORRELATION_BIN     = 10
@@ -243,10 +247,13 @@ def _measured_correlation(contact, social):
 
 
 def _social_for_condition(contact, social, social_group, contact_group):
-    """Relabel `social` onto `contact`'s nodes for one (social, contact) high/low cell.
+    """Relabel `social` onto `contact`'s nodes for one (social, contact) high/low cell, or
+    at random for cost_curve_store.RANDOM_PLACEMENT.
     The contact layer is held fixed and the SOCIAL layer is relabeled, so the two layers
     swap roles relative to partial_rank_mapping's argument names (its G is the fixed
     reference, its H the graph being relabeled, and its group names follow G / H)."""
+    if (social_group, contact_group) == cost_curve_store.RANDOM_PLACEMENT:
+        return Correlate3.random_mapping(G=contact, H=social, random_seed=CORRELATION_SEED)
     return Correlate3.partial_rank_mapping(
         G=contact, H=social,
         social_group=contact_group,   # group of G (= contact layer here)
@@ -276,7 +283,7 @@ def run_correlation_experiment(methods):
             module.initial_social, _ = _social_for_condition(
                 module.initial_contact, observed_social[module], *cond)
         measured[cond] = _measured_correlation(ref.initial_contact, ref.initial_social)
-        print(f"\n[correlation] {cond[0]} social -> {cond[1]} contact  ->  measured r = {measured[cond]:.3f}")
+        print(f"\n[correlation] {cost_curve_store._condition_label(cond)}  ->  measured r = {measured[cond]:.3f}")
 
         for method in ("hill-climb", "milp"):
             if method in methods:

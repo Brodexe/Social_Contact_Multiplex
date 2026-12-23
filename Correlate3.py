@@ -223,6 +223,29 @@ def partial_rank_mapping(
     return H_mapped, mapping
 
 
+def random_mapping(G, H, random_seed=123):
+    """
+    Relabel `H` onto `G`'s nodes with a uniformly random one-to-one mapping:
+    the no-correlation baseline next to partial_rank_mapping's high/low cells.
+
+    No node is placed by degree, so H's edges land on random G nodes and the
+    expected inter-layer degree correlation is ~0. H's own structure (degree
+    sequence, clustering, direction) is untouched. Both graphs must share the
+    same node set.
+
+    Returns (H_mapped, mapping), as partial_rank_mapping does.
+    """
+    if set(G.nodes()) != set(H.nodes()):
+        raise ValueError("G and H must share the same node set.")
+
+    rng = random.Random(random_seed)
+    targets = list(G.nodes())
+    rng.shuffle(targets)
+    mapping = dict(zip(H.nodes(), targets))
+
+    return nx.relabel_nodes(H, mapping, copy=True), mapping
+
+
 # ============================================================
 # Create all five contact-layer conditions
 # ============================================================
@@ -341,12 +364,7 @@ def make_correlated_social(contact, social, correlation, random_seed=123):
     if correlation == 0:
         # partial_rank_mapping always rank-aligns at least one node, so the
         # zero-correlation case is a plain random permutation instead.
-        rng = random.Random(random_seed)
-        social_nodes = list(social.nodes())
-        contact_nodes = list(contact.nodes())
-        rng.shuffle(contact_nodes)
-        mapping = dict(zip(social_nodes, contact_nodes))
-        return nx.relabel_nodes(social, mapping, copy=True), mapping
+        return random_mapping(G=contact, H=social, random_seed=random_seed)
 
     # Argument names follow partial_rank_mapping's original roles: its `H` is
     # the graph being relabeled (our social layer) and its `G` the fixed

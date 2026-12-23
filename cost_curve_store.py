@@ -304,10 +304,17 @@ def plot_robustness_heatmaps(methods=("hill-climb", "milp"), path=ROBUSTNESS_STO
     plt.close(fig)  # non-blocking: review the PDF afterwards
 
 
-CORRELATION_CONDITIONS = (("high", "high"), ("high", "low"), ("low", "high"), ("low", "low"))
+# No-correlation baseline (Correlate3.random_mapping): the social layer is placed on the
+# contact layer's nodes at random. A (social, contact) pair like the high/low cells, so it
+# is stored, ordered and labeled the same way.
+RANDOM_PLACEMENT = ("random", "random")
+CORRELATION_CONDITIONS = (("high", "high"), ("high", "low"), ("low", "high"), ("low", "low"),
+                          RANDOM_PLACEMENT)
 
 
 def _condition_label(cond, sep=" / "):
+    if tuple(cond) == RANDOM_PLACEMENT:
+        return "Random\nplacement" if "\n" in sep else "Random placement"
     social, contact = cond
     return f"{social.capitalize()} social{sep}{contact.capitalize()} contact"
 
@@ -319,15 +326,15 @@ def plot_correlation_ablation(methods=("hill-climb", "random"), path=CORRELATION
     subset of "hill-climb", "milp", "random". Each condition is a
     (social group, contact group) cell of the high/low x high/low matrix
     (Correlate3.partial_rank_mapping): high/low-degree social nodes placed on
-    high/low-degree contact nodes, everything else random.
+    high/low-degree contact nodes, everything else random; or RANDOM_PLACEMENT
+    (Correlate3.random_mapping), every node placed at random (no correlation).
 
     Left:  mean cost over time -- one curve per condition for each adaptive
            method (shades of the method's color, in `conditions` order), and a
            single dashed curve for Random Seeds, whose seed choices don't depend
            on the social layer's placement.
     Right: total cost per condition (mean +/- std across simulations), with
-           Random Seeds as a horizontal reference line.
-    X tick labels carry the measured Pearson degree correlation when stored."""
+           Random Seeds as a horizontal reference line."""
     conditions = [tuple(c) for c in conditions]
     data = load_all(path)
     labels = resolve_methods(methods)
@@ -338,7 +345,6 @@ def plot_correlation_ablation(methods=("hill-climb", "random"), path=CORRELATION
     if not present:
         print(f"No correlation-ablation data in {path}; run `python drive_seed_selection.py correlation` first.")
         return
-    measured = data.get(META_KEY, {}).get("measured_correlation", {})
 
     fig, (ax_t, ax_c) = plt.subplots(1, 2, figsize=(20, 7.5), constrained_layout=True)
 
@@ -382,14 +388,10 @@ def plot_correlation_ablation(methods=("hill-climb", "random"), path=CORRELATION
     ax_t.grid(True, linewidth=0.4)
     ax_t.legend(fontsize=11, ncols=2, loc="upper center", bbox_to_anchor=(0.5, -0.14))
 
-    tick_labels = []
-    for cond in conditions:
-        r = measured.get(cond) if measured else None
-        text = _condition_label(cond, sep="\n")
-        tick_labels.append(text if r is None or not np.isfinite(r) else f"{text}\n(r = {r:.2f})")
+    tick_labels = [_condition_label(cond, sep="\n") for cond in conditions]
     ax_c.set_xticks(range(len(conditions)), tick_labels)
     ax_c.set_xlim(-0.5, len(conditions) - 0.5)
-    ax_c.set_xlabel("Degree alignment condition (measured Pearson r)")
+    ax_c.set_xlabel("Degree alignment condition")
     ax_c.set_ylabel("Total cost over time" if aggregate == "sum" else "Time-averaged cost")
     ax_c.set_title("Total Cost by Inter-Layer Degree Alignment")
     ax_c.grid(True, linewidth=0.4)
