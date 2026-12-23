@@ -65,15 +65,27 @@ STORE_PATH = "correlation_cost.pkl"
 SAVE_PATH  = "capstone_result_figures/correlation_cost.pdf"
 
 NO_QUARANTINE_KEY  = "no-quarantine"
-CONDITION_COLORS   = ["C0", "C1", "C2", "C4", "C5"]   # one per CORRELATION_CONDITIONS entry
-NO_QUARANTINE_COLOR = "0.3"
+# (color, linestyle) per CORRELATION_CONDITIONS entry, chosen to stay legible in print and
+# for color-blind readers. Colors are Okabe-Ito (a color-blind-safe palette). Line style
+# repeats the correlation sign: solid for the positively aligned cells (high/high,
+# low/low), dashed for the negatively aligned ones. Random placement, the no-correlation
+# baseline, is a neutral black dash-dot line. The reddish-purple/green pair is the closest
+# under deuteranopia, so those two always differ in line style as well.
+CONDITION_STYLES = [
+    ("#0072B2", "-"),    # high social / high contact   blue
+    ("#D55E00", "--"),   # high social / low contact    vermilion
+    ("#009E73", "--"),   # low social / high contact    bluish green
+    ("#CC79A7", "-"),    # low social / low contact     reddish purple
+    ("black",   "-."),   # random placement             baseline
+]
+NO_QUARANTINE_STYLE = ("0.55", ":")
 TERM_TITLES = ("Infection Term", "Edge-Loss Term")
 INSET_STEPS = 20   # the inset zooms on timesteps 0 .. INSET_STEPS-1
 # Inset (x0, y0, width, height) in axes fraction, one per TERM_TITLES panel. The main y-axis
 # is [0, 1] (each term is capped at 1), so y0 and height are also cost values: each box sits
 # in empty space after day 20, above the no-quarantine mean (infection) or below the
 # quarantine means (edge loss).
-INSET_BOUNDS = ((0.36, 0.55, 0.62, 0.42), (0.36, 0.07, 0.62, 0.36))
+INSET_BOUNDS = ((0.36, 0.60, 0.62, 0.37), (0.36, 0.06, 0.62, 0.35))
 # Inset y-min per panel; None fits it to the mean curves. The edge-loss inset starts at 0.4
 # to zoom on the quarantine curves' peak, leaving out the no-quarantine line at 0.
 INSET_YMINS = (None, 0.4)
@@ -257,16 +269,17 @@ def plot_correlation_cost(results, save_path=SAVE_PATH):
     fig, axes = plt.subplots(1, 2, figsize=(20, 7.5), constrained_layout=True)
     for k, (ax, title) in enumerate(zip(axes, TERM_TITLES)):
         series = []   # (curves, color, linestyle), reused by the inset
-        for cond, color in zip(CORRELATION_CONDITIONS, CONDITION_COLORS):
+        for cond, (color, linestyle) in zip(CORRELATION_CONDITIONS, CONDITION_STYLES):
             if cond not in curves:
                 continue
             label = f"Quarantine, {cost_curve_store._condition_label(cond)}"
-            _plot_band(ax, curves[cond][k], color, "-", label)
-            series.append((curves[cond][k], color, "-"))
+            _plot_band(ax, curves[cond][k], color, linestyle, label)
+            series.append((curves[cond][k], color, linestyle))
         if NO_QUARANTINE_KEY in curves:
-            _plot_band(ax, curves[NO_QUARANTINE_KEY][k], NO_QUARANTINE_COLOR, "--",
+            color, linestyle = NO_QUARANTINE_STYLE
+            _plot_band(ax, curves[NO_QUARANTINE_KEY][k], color, linestyle,
                        "No quarantine (any condition)")
-            series.append((curves[NO_QUARANTINE_KEY][k], NO_QUARANTINE_COLOR, "--"))
+            series.append((curves[NO_QUARANTINE_KEY][k], color, linestyle))
 
         ax.set_xlabel("Time (in days)")
         ax.set_ylabel("Weighted cost term")
