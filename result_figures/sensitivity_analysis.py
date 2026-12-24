@@ -1,3 +1,8 @@
+# Figs 6a-6c: <k_0> inference for varying contact network density (6a), number of seeds (6b)
+# and initial infected proportion (6c).
+# Data: experiment_data/sensitivity_*.txt, from mfa_drive_compute.py's sensitivity_analysis().
+# Run from the repo root: python result_figures/sensitivity_analysis.py
+
 import extract_mfa
 import matplotlib.pyplot as plt
 import numpy as np
@@ -90,7 +95,7 @@ init_file = "experiment_data/sensitivity_init.txt"
 density_range = [0.03, 0.04, 0.05]
 density_file = "experiment_data/sensitivity_density.txt"
 
-plot_sensitivity_results(seed_file, "Number of Seeds", seed_range)
-plot_sensitivity_results(init_file, "Initial Infected", init_range)
-plot_sensitivity_results(density_file, "Contact Network Density", density_range)
+plot_sensitivity_results(seed_file, "Number of Seeds", seed_range)  # Fig 6b
+plot_sensitivity_results(init_file, "Initial Infected", init_range)  # Fig 6c
+plot_sensitivity_results(density_file, "Contact Network Density", density_range)  # Fig 6a
 

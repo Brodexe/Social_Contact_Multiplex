@@ -1,4 +1,5 @@
 # Use this file to run the mean field approximation several times
+# Run from the repo root: python mfa_drive_compute.py (choose the mode under __main__).
 import subprocess
 import sys
 import argparse
@@ -11,6 +12,7 @@ YJMOB_VALID_SIZES = {100, 250, 500, 1000}
 repeat = 10  # Number of times to run the MFA
 
 # Run mean field approximation with varying adherence levels
+# Fig 5c: writes experiment_data/a_0.2, a_0.4, a_0.6 (plotted by result_figures/analyze_quarantine_dynamics.py).
 def adherence_mode():
     write_to = ("experiment_data/a_0.2", "experiment_data/a_0.4", "experiment_data/a_0.6")
     adherence_level = (0.2, 0.4, 0.6)
@@ -29,6 +31,8 @@ def simple_repeat():
     for _ in range(repeat):
         subprocess.run([sys.executable, "mean_field_approx.py"])
 
+# Figs 8c-8d, and Figs 9a-9b with size=1000: writes experiment_data/yjmob{0-5}_runs.txt
+# (plotted by result_figures/analyze_yjmob_quarantine.py). Run yjmob_network_creation.py first.
 def yjmob_mode(size):
     if size not in YJMOB_VALID_SIZES:
         raise ValueError(f"Invalid YJMOB network size {size}. Must be one of {sorted(YJMOB_VALID_SIZES)}.")
@@ -52,6 +56,7 @@ def yjmob_mode(size):
 # System argument has following structure:
 # mean_field_approx.py <num_seeds> <init> <write_file>
 # Network is automatically read by mean_field_approx.py. Not provided as argument
+# Figs 6a-6c: writes experiment_data/sensitivity_*.txt (plotted by result_figures/sensitivity_analysis.py).
 def sensitivity_analysis():
     files_to_clear = ["experiment_data/sensitivity_num_seeds.txt",
                       "experiment_data/sensitivity_init.txt",

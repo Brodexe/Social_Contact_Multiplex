@@ -1,3 +1,9 @@
+# Builds the YJMob100K contact networks (one per 15-day window) and the Jaccard-based social network
+# used in Figs 8 and 9. With ping_cytoscape = True the networks are sent to a running Cytoscape
+# session, where Figs 8a-8b (social and contact networks, days 0-15) are rendered.
+# Run from the repo root (Cytoscape open if ping_cytoscape = True): python yjmob_network_creation.py
+# SAMPLE_SIZE_IDX sets the population size; 3 (1,000 individuals) is used for Fig 9.
+
 import networkx as nx
 import py4cytoscape as p4c
 import random

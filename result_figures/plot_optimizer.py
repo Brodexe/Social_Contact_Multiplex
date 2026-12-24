@@ -1,3 +1,7 @@
+# Fig 5a: <k_0> inferred over time for varying transmission rates beta (optimizer_results.pdf).
+# Data: experiment_data/mfa_xy_data.txt, one mean_field_approx.py run per beta value.
+# Run from the repo root: python result_figures/plot_optimizer.py
+
 import extract_mfa
 import matplotlib.pyplot as plt
 import numpy as np

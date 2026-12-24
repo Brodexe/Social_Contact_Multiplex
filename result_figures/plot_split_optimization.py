@@ -1,3 +1,7 @@
+# Fig 5b: true vs. estimated mean degree before and after quarantine on day 30 (mfa_degree_estimates.pdf).
+# Data: experiment_data/mfa_xy_data.txt, one mean_field_approx.py run with split_point = 30.
+# Run from the repo root: python result_figures/plot_split_optimization.py
+
 import extract_mfa
 import matplotlib.pyplot as plt
 import numpy as np

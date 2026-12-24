@@ -1,3 +1,8 @@
+# Fig 7a: <k> estimation under Gaussian noise (noisy_k_est.pdf).
+# Fig 7b: <k> estimation under Poisson noise (noisy_k_est_poisson.pdf).
+# Run from the repo root, after the six mean_field_approx.py runs below:
+#   python result_figures/noisy_k_est.py
+
 # ---------------------------------------------------------------------------
 # Data generation order — ALL 6 runs below write to the SAME
 # experiment_data/mfa_xy_data.txt, in this exact order (each run appends a
@@ -98,7 +103,7 @@ def plot_k_est(noise_groups, title, out_path):
 samples = extract_mfa.parse_sample_data("experiment_data/mfa_xy_data.txt")
 
 # ---------------------------
-# Gaussian noise plot
+# Gaussian noise plot (Fig 7a)
 # ---------------------------
 gaussian_samples = samples[0:6]
 
@@ -113,7 +118,7 @@ plot_k_est(gaussian_groups, "⟨k⟩ Estimation Under Gaussian Measurement Noise
            "result_figures/noisy_k_est.pdf")
 
 # ---------------------------
-# Poisson noise plot
+# Poisson noise plot (Fig 7b)
 # ---------------------------
 poisson_samples = samples[6:12]
 

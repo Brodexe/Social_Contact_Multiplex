@@ -1,3 +1,9 @@
+# Generates the inference data behind Figs 5a-5c, 6, 7, 8c-8d and 9 (<k_0>, <k_q> estimates and
+# identifiability outputs). Each run appends samples to write_file (default
+# experiment_data/mfa_xy_data.txt); the scripts in result_figures/ read these files and draw the figures.
+# Single run from the repo root (Figs 5a, 5b, 7): python mean_field_approx.py
+# Adherence, YJMob and sensitivity runs (Figs 5c, 6, 8, 9): python mfa_drive_compute.py
+
 import SIR
 import networkx as nx
 import correlated_graphs
@@ -91,6 +97,7 @@ if load_initial == True:
 
 # Simulation parameters
 T = 30
+# Fig 5a: one run per beta value, all appended to the same write_file.
 beta = 0.15  # Infection rate
 gamma = 0.07  # Recovery rate
 mu = 0.05  # Immunity loss rate
@@ -112,8 +119,11 @@ fix_initial_infected = True
 initial_infected_seed = 42  # Picks the fixed group; change it to get a different group (still the same in every run)
 
 q = "r"  # Quarantine type: indiviuals restore edges when recovered
+# Figs 5b, 5c and 7 use T = 100 and split_point = 30 (quarantine on day 30).
 split_point = None  # Set to None if you want to optimize over the full SIR simulation, or a specific time point to split the optimization
 density_social = None  # Set to None for default density, or an integer number of edges in the social graph
+# Figs 7a-7b: noisy_data = True; the run order and noise scales are listed at the top of
+# result_figures/noisy_k_est.py.
 noisy_data = False  # If True, add measurement noise to newly infected/recovered measurements
 noise_type = "gaussian"  # "gaussian" or "poisson" (used only when noisy_data is True). Both noise-models are mean-centered
 gaussian_noise_scale = 0  
@@ -615,6 +625,7 @@ def predict_n_r_from_k(k_est, start=0, end=T):
     return n_r_pred
 
 # Driver: returns averaged <k> estimates, n_i_pred, n_r_pred for a segment.
+# Fig 7d: fits <k> alone and rebuilds eta_i, eta_r from it (plotted by result_figures/plot_identifiability.py).
 def run_identifiability(start=0, end=T, num_runs=25):
     k_all_runs = optimize_k_identifiability(start=start, end=end, num_runs=num_runs)
     k_avg = np.mean(k_all_runs, axis=0).tolist()

@@ -1,3 +1,8 @@
+# Fig 7d: true vs. predicted daily infected (eta_i) and recovered (eta_r) fractions from the
+# identifiability fit of <k> (plot_identifiability_results -> identifiability_n_i_n_r.pdf).
+# Data: experiment_data/mfa_xy_data.txt, from mean_field_approx.py.
+# Run from the repo root: python result_figures/plot_identifiability.py
+
 import extract_mfa
 import matplotlib.pyplot as plt
 import numpy as np
@@ -360,6 +365,7 @@ def _node_count(sample, default=200):
         return default
 
 
+# Fig 7d.
 def plot_identifiability_results(samples, even_or_odd=2, t_min=1, show_samples=False):
     plt.figure(figsize=(12, 7))
 
@@ -413,5 +419,6 @@ def plot_identifiability_results(samples, even_or_odd=2, t_min=1, show_samples=F
 if __name__ == "__main__":
     samples = extract_mfa.parse_sample_data('experiment_data/mfa_xy_data.txt')
     plot_model(samples, even_or_odd=2)
+    # Fig 7d: plot_identifiability_results(samples, even_or_odd=2)
     # delta_model(samples, even_or_odd=2)
     # plot_identifiability_results(samples, even_or_odd=2)

@@ -1,3 +1,7 @@
+# Fig 5c: adherence inferred over time for true adherence 0.2, 0.4 and 0.6 (adherence_comparison.pdf).
+# Data: experiment_data/a_0.2, a_0.4, a_0.6, from mfa_drive_compute.py's adherence_mode().
+# Run from the repo root: python result_figures/analyze_quarantine_dynamics.py
+
 import os
 import pickle
 import extract_mfa
@@ -397,7 +401,7 @@ for res in results:
 plot_adherence_bar_combined(results)
 
 # ---------------------------
-# Plot cumulative adherence estimates for all adherence levels together
+# Fig 5c: plot cumulative adherence estimates for all adherence levels together
 # ---------------------------
 fig, ax = plt.subplots(figsize=FIGURE_SIZE_LINE)
 

@@ -1,3 +1,9 @@
+# Fig 8c: mean degree estimated before and after quarantine on day 30, per 15-day window (YJMOB_k_est.pdf).
+# Fig 8d: post-quarantine adherence estimated over time (YJMOB_adherence.pdf).
+# Figs 9a-9b: the same two plots for 1,000 individuals (data from yjmob_mode(size=1000)).
+# Data: experiment_data/yjmob0_runs.txt ... yjmob5_runs.txt, from mfa_drive_compute.py's yjmob_mode().
+# Run from the repo root: python result_figures/analyze_yjmob_quarantine.py
+
 import extract_mfa
 import matplotlib.pyplot as plt
 import numpy as np
@@ -66,6 +72,7 @@ k_q_std = np.std(np.array(k_q_runs), axis=0)
 i_prime_mean = np.mean(np.array(inf_inf_runs), axis=0)
 i_prime_std = np.std(np.array(inf_inf_runs), axis=0)
 
+# Fig 8c / 9a.
 def plot_mfa_estimated_degree():
     plotting_samples = [sample[0] for sample in all_samples]
 
@@ -186,7 +193,7 @@ plot_mfa_estimated_degree()
 
 #----------------
 #
-#  Determine quarantine adherence from MFA estimated degrees on the dataset
+#  Determine quarantine adherence from MFA estimated degrees on the dataset (Fig 8d / 9b)
 #
 #----------------
 

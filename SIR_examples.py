@@ -1,3 +1,7 @@
+# Paper figures from this file: Fig 4a-4d and Fig 5d.
+# Run from the repo root: uncomment the figure calls under __main__, then `python SIR_examples.py`.
+# PDFs are written to result_figures/.
+
 import networkx as nx
 import SIR
 import correlated_graphs
@@ -232,10 +236,10 @@ def normal_dist_quarantines(plot_data=False, num_trials=25):
 
     return (x, mean_norm, std_norm), (x, mean_noq, std_noq)
 
+# Fig 4a: probability of a social edge per Jaccard-similarity bin (jaccard_similarity.pdf).
 def jaccard_similarity(num_runs=20, bins=10, plot_data=False):
-    H = nx.read_gml('experiment_data/Freeman3.gml')
-    H = nx.convert_node_labels_to_integers(H, first_label=0)
-    contact_graph = H.to_undirected()
+    # Erdos-Renyi contact network of density 0.05 (module-level contact_network)
+    contact_graph = contact_network
 
     all_bin_means = []
 
@@ -294,6 +298,7 @@ def jaccard_similarity(num_runs=20, bins=10, plot_data=False):
 
     return df, bin_means
 
+# Fig 4b: infections under random vs. degree-based seed selection (random_vs_nonrandom_seeds.pdf).
 def random_vs_nonrandom_seeds(num_comparisons, plot_data=False):
     num_trials = 50
 
@@ -678,6 +683,7 @@ def fj_belief_distribution(plot_data=False, num_trials=25, times=(0, T // 2, T),
 
     return grid, stats
 
+# Fig 4d: infections under no, permanent, Gaussian and FJ quarantine (all_quarantine_strategies.pdf).
 def plot_all_quarantine(num_trials=25):
     # --- Load data ---
     data_perm, data_noq = permanent_quarantine(num_trials=num_trials)
@@ -843,6 +849,7 @@ def plot_newly_infected():
     plt.show()
     plt.close()
 
+# Fig 4c: number of informed over time (proportion_informed.pdf).
 def plot_information_dynamics(plot_data=False):
     split_point = 30
     num_trials = 25
@@ -882,6 +889,7 @@ def plot_information_dynamics(plot_data=False):
 
     return x, informed_mean, informed_std
 
+# Fig 5d: informed, infected and informed-infected over time (informed_infected_overlap.pdf).
 def plot_informed_infected_overlap(plot_data=False, num_trials=25, begin_q=30):
     informed_runs = []
     infected_runs = []
@@ -892,7 +900,7 @@ def plot_informed_infected_overlap(plot_data=False, num_trials=25, begin_q=30):
             contact_network=deepcopy(contact_network),
             social_network=deepcopy(social_network),
             T=T, beta=beta, gamma=gamma, mu=mu, init=init, initial_state_dict=INITIAL_STATE_DICT,
-            q="r", adherence=1.0, begin_q=begin_q,
+            q="r", adherence=0.6, begin_q=begin_q,
             seeds=NUM_SEEDS
         )
         informed = result[8]
@@ -906,9 +914,10 @@ def plot_informed_infected_overlap(plot_data=False, num_trials=25, begin_q=30):
 
     x = np.arange(T)
 
-    informed_array = np.array(informed_runs)
-    infected_array = np.array(infected_runs)
-    overlap_array = np.array(overlap_runs)
+    # Proportions of the population
+    informed_array = np.array(informed_runs) / n_contact
+    infected_array = np.array(infected_runs) / n_contact
+    overlap_array = np.array(overlap_runs) / n_contact
 
     informed_mean = np.mean(informed_array, axis=0)
     informed_std = np.std(informed_array, axis=0)
@@ -937,7 +946,7 @@ def plot_informed_infected_overlap(plot_data=False, num_trials=25, begin_q=30):
         ax.axvline(begin_q, color='gray', linestyle='dotted', label='Quarantine Start')
 
         ax.set_xlabel('Time (days)')
-        ax.set_ylabel('# of Individuals')
+        ax.set_ylabel('Proportion of Population')
         ax.set_title('Information and Infection Dynamics')
         ax.legend()
         ax.grid(True, alpha=0.3)
@@ -1029,6 +1038,12 @@ def pickle_load(filename='experiment_data/pickles.pkl'):
     print(data)
 
 if __name__ == "__main__":
+    # Paper figures:
+    #   Fig 4a: jaccard_similarity(plot_data=True)
+    #   Fig 4b: random_vs_nonrandom_seeds(<num_comparisons>, plot_data=True)
+    #   Fig 4c: plot_information_dynamics(plot_data=True)
+    #   Fig 4d: plot_all_quarantine()
+    #   Fig 5d: plot_informed_infected_overlap(plot_data=True)
     # r_quarantine(plot_data=True)
     # plot_all_quarantine()
     # random_vs_nonrandom_seeds(4, plot_data=True)
