@@ -610,6 +610,74 @@ def fj_quarantine(num_trials=25):
 
     return (x, mean_fj, std_fj)
 
+FJ_ALPHA = 0.02   # FJ inertia for fj_belief_distribution (see SIR.fj_belief_update)
+
+def fj_belief_distribution(plot_data=False, num_trials=25, times=(0, T // 2, T),
+                           alpha=FJ_ALPHA, num_points=401):
+    """Distribution of FJ beliefs x_i (how informed each person is) at each step in `times`,
+    with the module's default parameters: T, NUM_SEEDS seeds and the social network above.
+    Drawn as the fraction of people whose belief is at least x, which needs no binning.
+    On this network most beliefs sit near 0, so histogram bins mostly show noise.
+
+    Plain FJ (alpha = 1) settles within about 8 steps on this network, so t = T/2 and t = T
+    would look the same. With inertia alpha, each belief moves only alpha of the way to its
+    FJ target per step. That leaves the final beliefs unchanged but spreads the approach
+    over about 1/alpha times as many steps. At alpha = 0.02, beliefs are roughly halfway at
+    T/2 and roughly 80% of the way at T.
+
+    The belief field is the one Simulate_SIR uses with q_mech=("FJ", kappa), begin_q=0 and
+    fj_alpha=alpha. Seeds are pinned at 1 and everyone else starts at 0; each step is
+    SIR.fj_belief_update.
+    The field depends only on the social network and the seeds, never on the epidemic or
+    on kappa (kappa only sets the adoption draw x_i**kappa), so it is stepped directly
+    rather than through Simulate_SIR, which does not return it.
+
+    Each trial draws a new seed set, as Simulate_SIR does for seeds=NUM_SEEDS
+    (find_seeds.find_seed_set, probability proportional to social degree^2). Each curve is
+    the mean +/- std over the trials.
+    Returns (x_grid, {t: (mean, std)}), the fraction of people with belief >= x_grid."""
+    times = tuple(sorted(times))
+    grid = np.linspace(0, 1, num_points)
+    fractions = {t: [] for t in times}
+
+    for _ in range(num_trials):
+        social = deepcopy(social_network)   # find_seed_set tags the seeds on the graph
+        seeds = set(find_seeds.find_seed_set(social, num_seeds=NUM_SEEDS, exponent=2))
+        x = {node: (1.0 if node in seeds else 0.0) for node in social.nodes()}
+        for t in range(times[-1] + 1):
+            if t in fractions:
+                beliefs = np.sort(list(x.values()))
+                at_least = len(beliefs) - np.searchsorted(beliefs, grid, side='left')
+                fractions[t].append(at_least / len(beliefs))
+            x = SIR.fj_belief_update(social, x, seeds, alpha)
+
+    stats = {t: (np.mean(fractions[t], axis=0), np.std(fractions[t], axis=0)) for t in times}
+
+    if plot_data:
+        # One blue, light to dark as time goes on; line styles tell the curves apart in print.
+        colors = plt.cm.Blues(np.linspace(0.45, 0.95, len(times)))
+        linestyles = [':', '--', '-', '-.']
+        fig, ax = plt.subplots(figsize=FIGURE_SIZE_LINE)
+        for i, t in enumerate(times):
+            mean, std = stats[t]
+            ax.plot(grid, mean, color=colors[i], linestyle=linestyles[i % len(linestyles)],
+                    label=f"$t = {t}$")
+            ax.fill_between(grid, np.clip(mean - std, 0, None), mean + std,
+                            color=colors[i], alpha=0.15)
+        ax.set_xlabel("Belief $x$")
+        ax.set_ylabel("Fraction with belief $\\geq x$")
+        ax.set_title(f"FJ Belief Distribution")
+        # Past 0.5 the curves only hold the seeds' flat 10% (their beliefs are pinned at 1).
+        ax.set_xlim(0, 0.5)
+        ax.set_ylim(0, None)
+        ax.legend()
+        ax.grid(True, alpha=0.3)
+        plt.tight_layout()
+        plt.savefig('result_figures/fj_belief_distribution.pdf', bbox_inches='tight')
+        plt.close(fig)
+
+    return grid, stats
+
 def plot_all_quarantine(num_trials=25):
     # --- Load data ---
     data_perm, data_noq = permanent_quarantine(num_trials=num_trials)
@@ -774,64 +842,6 @@ def plot_newly_infected():
     plt.savefig('result_figures/new_infections.pdf', bbox_inches='tight')
     plt.show()
     plt.close()
-
-# Plot mean-field model evaluations vs ground-truth new infections, using the data that
-# mean_field_approx.py appends to experiment_data/mfa_xy_data.txt.
-#   Model:        n_i ~= (w1 * x1) * (x2 - w2), with x1 = beta * n_r / gamma, x2 = 1 - n_r / gamma
-#                 use_true_weights=False -> estimated (w1, w2), mean +- std over optimizer runs ("y_pred all runs")
-#                 use_true_weights=True  -> true (<k>, r) plugged in ("y_model values")
-#   Ground truth: actual newly infected ratio from the simulation ("Given Newly Infected Ratio")
-# Plots the most recent run in the file (both halves if it was split at quarantine).
-def plot_mfa_new_infections(data_file='experiment_data/mfa_xy_data.txt', use_true_weights=False):
-    import os, sys
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'result_figures'))
-    import extract_mfa
-
-    samples = extract_mfa.parse_sample_data(data_file)
-    if not samples:
-        print(f"No samples found in {data_file}. Run mean_field_approx.py first.")
-        return None
-
-    # A split run writes two samples; the second half starts at x > 0
-    last = samples[-1]
-    run = samples[-2:] if len(samples) > 1 and last['y_model values']['x'][0] > 0 else [last]
-    split_t = run[1]['y_model values']['x'][0] if len(run) == 2 else None
-
-    t_model, model_mean, model_std, t_true, y_true = [], [], [], [], []
-    for s in run:
-        t_model.extend(s['y_model values']['x'])
-        if use_true_weights:
-            model_mean.extend(s['y_model values']['y'])
-        else:
-            runs = np.array([r for r in s['y_pred all runs']['y'] if len(r) > 0])
-            model_mean.extend(runs.mean(axis=0))
-            model_std.extend(runs.std(axis=0))
-        t_true.extend(s['Given Newly Infected Ratio']['x'])
-        y_true.extend(s['Given Newly Infected Ratio']['y'])
-
-    t_model, model_mean = np.array(t_model), np.array(model_mean)
-
-    fig, ax = plt.subplots(figsize=FIGURE_SIZE_LINE)
-    ax.plot(t_true, y_true, color='#2196F3', label='Ground Truth')
-    model_label = r'Model: $(w_1 x_1)(x_2 - w_2)$' + (' (true $w$)' if use_true_weights else ' (estimated $w$)')
-    ax.plot(t_model, model_mean, color='#FF5722', linestyle='--', label=model_label)
-    if model_std:
-        model_std = np.array(model_std)
-        ax.fill_between(t_model, model_mean - model_std, model_mean + model_std, color='#FF5722', alpha=0.2)
-    if split_t is not None:
-        ax.axvline(split_t, color='gray', linestyle='dotted', label='Quarantine Start')
-
-    ax.set_xlabel('Time (days)')
-    ax.set_ylabel(r'Newly Infected Ratio ($\eta_i$)')
-    ax.set_title('Mean-Field Approximation of New Infections')
-    ax.legend()
-    ax.grid(True, alpha=0.3)
-    plt.tight_layout()
-    plt.savefig('result_figures/mfa_new_infections.pdf', bbox_inches='tight')
-    plt.show()
-    plt.close(fig)
-
-    return (t_model, model_mean), (np.array(t_true), np.array(y_true))
 
 def plot_information_dynamics(plot_data=False):
     split_point = 30
@@ -1033,4 +1043,5 @@ if __name__ == "__main__":
     # compare_FJ_IC(plot_data=True)
     # plot_all_quarantine(num_trials=5)
     # plot_informed_infected_overlap(plot_data=True, num_trials=10, begin_q=30)
-    plot_mfa_new_infections(data_file='experiment_data/mfa_xy_data.txt', use_true_weights=False)
+    # plot_mfa_new_infections(data_file='experiment_data/mfa_xy_data.txt', use_true_weights=False)
+    fj_belief_distribution(plot_data=True, num_trials=10, times=(0, T // 2, T), alpha=FJ_ALPHA, num_points=401)

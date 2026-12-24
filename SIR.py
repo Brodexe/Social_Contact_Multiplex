@@ -172,16 +172,22 @@ def break_quarantine(g_init, g, nodes, quarantine_statuses, already_quarantining
                 already_quarantining.remove(u)
 
 
-def fj_belief_update(social_network, x, stubborn):
+def fj_belief_update(social_network, x, stubborn, alpha=1.0):
     """One Friedkin-Johnsen step: x_i <- (s_i + sum_j x_j) / (1 + deg_i), s_i = 0 off the
-    stubborn set, whose beliefs stay pinned at 1 (as Simulate_SIR's FJ update does)."""
+    stubborn set, whose beliefs stay pinned at 1 (as Simulate_SIR's FJ update does).
+
+    alpha in (0, 1] is inertia: each belief moves only that fraction of the way to its FJ
+    target, x_i <- (1 - alpha) x_i + alpha * target_i. The final beliefs are the same, but
+    they take about 1/alpha times as many steps to get there. alpha = 1 is plain FJ."""
     return {node: 1.0 if node in stubborn
-            else sum(x[nb] for nb in social_network.neighbors(node)) / (1 + social_network.degree(node))
+            else (1 - alpha) * x[node] + alpha * sum(x[nb] for nb in social_network.neighbors(node))
+                 / (1 + social_network.degree(node))
             for node in social_network.nodes()}
 
 
 def competing_spread_step(social_network, mech_type, mech_val, misinfo_val, informed, misinformed,
-                          info_seeds, misinfo_seeds, mode="takeover", fj_x=None, fj_xm=None, mc=1000):
+                          info_seeds, misinfo_seeds, mode="takeover", fj_x=None, fj_xm=None, mc=1000,
+                          fj_alpha=1.0):
     """One tick of information and misinformation spreading side by side on the social
     network (see the block comment above). Both sides spread from the start-of-tick sets.
     Returns (informed, misinformed, fj_x, fj_xm, info_prob_matrix) as new objects;
@@ -206,8 +212,8 @@ def competing_spread_step(social_network, mech_type, mech_val, misinfo_val, info
         count_I = {u: sum(1 for p in social_network.predecessors(u) if p in I) for u in reach_I | reach_M}
         count_M = {u: sum(1 for p in social_network.predecessors(u) if p in M) for u in reach_I | reach_M}
     elif mech_type == "FJ":
-        fj_x = fj_belief_update(social_network, fj_x, info_seeds)
-        fj_xm = fj_belief_update(social_network, fj_xm, misinfo_seeds)
+        fj_x = fj_belief_update(social_network, fj_x, info_seeds, fj_alpha)
+        fj_xm = fj_belief_update(social_network, fj_xm, misinfo_seeds, fj_alpha)
         # One draw per side for each person that side could still win
         for node in social_network.nodes():
             if node not in I and (node not in M or (takeover and node not in misinfo_seeds)):
@@ -287,14 +293,21 @@ def fixed_initial_state(contact_network, init, seed=42):
 #          drawn with probability proportional to social degree^2 (as find_seeds does for `seeds`).
 # misinfo_mode: "takeover" (each side can convert the other's members) or "collide" (first come, kept).
 # misinfo_val: misinformation's IC p / LT threshold / FJ kappa; None uses q_mech's value.
+# fj_alpha: FJ only. Inertia in (0, 1]: each step a belief moves only fj_alpha of the way to
+#          its FJ target, x_i <- (1 - fj_alpha) x_i + fj_alpha * target_i (see
+#          fj_belief_update). Same final beliefs, reached about 1/fj_alpha times more slowly.
+#          The default 1.0 is plain FJ.
 def Simulate_SIR(contact_network, social_network, T, beta, gamma, mu, init,
                  q=False, q_mech=("ic", 0.02), adherence=None, begin_q=0, seeds=None, initial_state_dict=None,
-                 misinfo=False, misinfo_seeds=None, misinfo_mode="takeover", misinfo_val=None):
+                 misinfo=False, misinfo_seeds=None, misinfo_mode="takeover", misinfo_val=None,
+                 fj_alpha=1.0):
 
     if begin_q is None:
         begin_q = 0
 
     mech_type, mech_val = q_mech
+    if not 0 < fj_alpha <= 1:
+        raise ValueError("fj_alpha must be in (0, 1]")
     if misinfo:
         if misinfo_mode not in MISINFO_MODES:
             raise ValueError(f"misinfo_mode must be one of {MISINFO_MODES}")
@@ -494,7 +507,8 @@ def Simulate_SIR(contact_network, social_network, T, beta, gamma, mu, init,
                     prev_I, prev_M = informed, misinformed
                     informed, misinformed, fj_x, fj_xm, prob_matrix = competing_spread_step(
                         social_network, mech_type, mech_val, misinfo_val, informed, misinformed,
-                        info_seed_set, misinfo_seed_nodes, misinfo_mode, fj_x=fj_x, fj_xm=fj_xm, mc=1000)
+                        info_seed_set, misinfo_seed_nodes, misinfo_mode, fj_x=fj_x, fj_xm=fj_xm, mc=1000,
+                        fj_alpha=fj_alpha)
                     if prob_matrix is not None and isinstance(mech_val, float):
                         quarantine_prob_matrix[t] = prob_matrix
                     for node in informed - prev_I:
@@ -517,7 +531,7 @@ def Simulate_SIR(contact_network, social_network, T, beta, gamma, mu, init,
                     prob_matrix = lt_results[0]
                     new_informed_list = lt_results[1]
                 elif mech_type == "FJ":
-                    # Linear FJ belief update; seeds stay pinned at 1.0
+                    # Linear FJ belief update, with inertia fj_alpha; seeds stay pinned at 1.0
                     new_fj_x = {}
                     for node in social_network.nodes():
                         if fj_s[node] == 1.0:  # stubborn seed: belief stays pinned
@@ -525,7 +539,8 @@ def Simulate_SIR(contact_network, social_network, T, beta, gamma, mu, init,
                         else:
                             neighbor_belief_sum = sum(fj_x[nb] for nb in social_network.neighbors(node))
                             deg = social_network.degree(node)
-                            new_fj_x[node] = (fj_s[node] + neighbor_belief_sum) / (1 + deg)
+                            target = (fj_s[node] + neighbor_belief_sum) / (1 + deg)
+                            new_fj_x[node] = (1 - fj_alpha) * fj_x[node] + fj_alpha * target
                     fj_x = new_fj_x
 
                     # Absorbing per-step adoption: an uninformed node becomes informed
