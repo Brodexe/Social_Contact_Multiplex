@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "SIR_examples.py": {
-    "mtime": 1798076227.0762155,
-    "seen": 1798076246.1028676,
-    "ast_hash": "7d1ff339e215dc9bb46dea43baff592b",
+    "mtime": 1798076456.897581,
+    "seen": 1798076522.1714075,
+    "ast_hash": "39cfe061d85982a5c238969497828542",
     "semantic_hash": ""
   },
   "adaptive_seed_selection.py": {
@@ -294,9 +294,9 @@
     "semantic_hash": ""
   },
   "result_figures/analyze_quarantine_dynamics.py": {
-    "mtime": 1797908040.280665,
-    "seen": 1797987877.3004913,
-    "ast_hash": "c76c8e15d7c5171efb9de7b11e33f73a",
+    "mtime": 1798076730.3000069,
+    "seen": 1798076901.623136,
+    "ast_hash": "6087e4e95448839e149cbea894cd28b1",
     "semantic_hash": ""
   },
   "result_figures/analyze_yjmob_quarantine.py": {
@@ -684,9 +684,9 @@
     "semantic_hash": ""
   },
   "result_figures/adherence_comparison.pdf": {
-    "mtime": 1790178760.6706545,
-    "seen": 1794784865.8394356,
-    "ast_hash": "79be218fef2570cf0ae9dd9e5b425157",
+    "mtime": 1798076772.811149,
+    "seen": 1798076901.6233454,
+    "ast_hash": "5ae9d6a664fb559f960c4ee2b2b1b164",
     "semantic_hash": ""
   },
   "result_figures/all_quarantine_strategies.pdf": {
@@ -720,9 +720,9 @@
     "semantic_hash": ""
   },
   "result_figures/f_degeneration_combined.pdf": {
-    "mtime": 1790178760.4828715,
-    "seen": 1794784865.8394396,
-    "ast_hash": "91c3bd279290f31304aa5f0cf1301e76",
+    "mtime": 1798076772.6965523,
+    "seen": 1798076901.6233723,
+    "ast_hash": "f55af75df2987faf747931a2cd6ea5bb",
     "semantic_hash": ""
   },
   "result_figures/identifiability_n_i_n_r.pdf": {
@@ -756,21 +756,21 @@
     "semantic_hash": ""
   },
   "result_figures/kq_true_vs_estimated_a0.2.pdf": {
-    "mtime": 1790178759.7123165,
-    "seen": 1794784865.8394437,
-    "ast_hash": "becca090ef7766716cb4e48607627d5c",
+    "mtime": 1798076772.2737348,
+    "seen": 1798076901.6233888,
+    "ast_hash": "e245089c9bb874daa2da7eb6eaec26d1",
     "semantic_hash": ""
   },
   "result_figures/kq_true_vs_estimated_a0.4.pdf": {
-    "mtime": 1790178760.0274065,
-    "seen": 1794784865.8394442,
-    "ast_hash": "2f165308da1d80e75bb517967b795d1d",
+    "mtime": 1798076772.4304,
+    "seen": 1798076901.623391,
+    "ast_hash": "332b178e511b9312621e579861f50d0b",
     "semantic_hash": ""
   },
   "result_figures/kq_true_vs_estimated_a0.6.pdf": {
-    "mtime": 1790178760.303357,
-    "seen": 1794784865.8394449,
-    "ast_hash": "8298fcd83abc915cf15c76900a25923d",
+    "mtime": 1798076772.5769775,
+    "seen": 1798076901.623393,
+    "ast_hash": "8eef278b55b4f2908c83fc2293bb0ef7",
     "semantic_hash": ""
   },
   "result_figures/mfa_degree_estimates.pdf": {
@@ -954,9 +954,9 @@
     "semantic_hash": ""
   },
   "result_figures/fj_belief_distribution.pdf": {
-    "mtime": 1798076243.1054199,
-    "seen": 1798076246.1029942,
-    "ast_hash": "a775b0175c31100a9826161cae5c64fc",
+    "mtime": 1798076467.0401037,
+    "seen": 1798076522.171741,
+    "ast_hash": "79f2719c3f61accfaf2068a042688de1",
     "semantic_hash": ""
   }
 }

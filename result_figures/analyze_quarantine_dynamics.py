@@ -126,17 +126,19 @@ def truncate_at_new_infection_cutoff(i_prime_run, k_q_run, new_infected_ratio_ru
 def compute_adherence_bar_estimate(res, f_anchor=FIXED_F_LOW, anchor_idx=ANCHOR_IDX,
                                     cutoff=NEW_INFECTION_CUTOFF, min_length=MIN_TRUNCATED_LENGTH):
     i_prime_runs = res["inf_inf_runs"]
-    k_q_runs = res["k_q_runs"]
+    k_q_runs = res["k_q_runs"]   # mean-field estimates, as are k_0_runs
+    k_0_runs = res["k_0_runs"]
     new_infected_ratio_runs = res["new_infected_ratio_runs"]
 
     # Per-run truncation leaves runs of inconsistent length -- drop anything too short
     # to fit, then cut the survivors down to a common length so they can be averaged.
     surviving_runs = []
-    for i_prime_run, k_q_run, new_infected_ratio_run in zip(i_prime_runs, k_q_runs, new_infected_ratio_runs):
+    for i_prime_run, k_q_run, k_0_run, new_infected_ratio_run in zip(
+            i_prime_runs, k_q_runs, k_0_runs, new_infected_ratio_runs):
         i_prime_trunc, k_q_trunc, length = truncate_at_new_infection_cutoff(
             i_prime_run, k_q_run, new_infected_ratio_run, cutoff=cutoff)
         if length >= min_length:
-            surviving_runs.append((i_prime_trunc[:min_length], k_q_trunc[:min_length]))
+            surviving_runs.append((i_prime_trunc[:min_length], k_q_trunc[:min_length], k_0_run))
 
     num_surviving = len(surviving_runs)
     num_total = len(i_prime_runs)
@@ -146,8 +148,8 @@ def compute_adherence_bar_estimate(res, f_anchor=FIXED_F_LOW, anchor_idx=ANCHOR_
         return None
 
     a_est_lst = [
-        estimate_a_then_f(i_prime_trunc, k_q_trunc, res["k_0"], f_anchor=f_anchor, anchor_idx=anchor_idx)[0]
-        for i_prime_trunc, k_q_trunc in surviving_runs
+        estimate_a_then_f(i_prime_trunc, k_q_trunc, k_0_run, f_anchor=f_anchor, anchor_idx=anchor_idx)[0]
+        for i_prime_trunc, k_q_trunc, k_0_run in surviving_runs
     ]
     a_est_mean = float(np.mean(a_est_lst))
 
@@ -213,23 +215,33 @@ def analyze_file(read_file):
                 sample[key]['y'] = sample[key]['y'][:70]
                 sample[key]['x'] = sample[key]['x'][:70]
 
-    k_0 = samples[0]['w1 True (Mean Node Degree)']['y'][-1]
-    k_q = samples[1]['w1 True (Mean Node Degree)']['y'][-1]
+    # True mean degrees (segment means), kept for reference only; the fits below use the
+    # mean-field estimates instead.
+    k_0_true = samples[0]['w1 True (Mean Node Degree)']['y'][-1]
+    k_q_true = samples[1]['w1 True (Mean Node Degree)']['y'][-1]
     split_point = int(samples[1]['w1 True (Mean Node Degree)']['x'][0])
     adhering_proportion = samples[1].get('Adhering proportion', None)
     population = samples[0]['Number of nodes']
-
-    print(f"\n=== {read_file} ===")
-    print("k_0:", k_0)
-    print("k_q:", k_q)
-    print("split_point:", split_point)
-    print("adhering_proportion:", adhering_proportion)
-    print("population:", population)
 
     # Only post-quarantine (odd) samples count as runs
     num_simulations_total = len(samples)
     assert num_simulations_total % 2 == 0, f"Number of samples should be even for split optimizations. Number: {len(samples)}"
     num_simulations = int(num_simulations_total / 2)
+
+    # Mean-field estimates of <k_0> and <k_q>, which the (f, adherence) fits use. 'w1 Estimated'
+    # is mean_field_approx.py's estimated w1 = <k> at every step of each half of a run:
+    # <k_0> in the pre-quarantine half (even sample), <k_q>(t) in the post-quarantine half
+    # (odd sample). <k_0> is one number per run, the mean of its pre-quarantine estimates
+    # (as the true k_0 is the pre-quarantine mean degree); <k_q> stays a series.
+    k_0_runs = np.array([np.mean(samples[r * 2]['w1 Estimated']['y']) for r in range(num_simulations)])
+    k_0 = float(np.mean(k_0_runs))   # for the across-run curve (k_q_est_best) and printing
+
+    print(f"\n=== {read_file} ===")
+    print("k_0 (estimated, mean over runs):", k_0, "| true:", k_0_true)
+    print("k_q (true):", k_q_true)
+    print("split_point:", split_point)
+    print("adhering_proportion:", adhering_proportion)
+    print("population:", population)
 
     # ---------------------------
     #  Build list of informed&infected proportions per run (post-quarantine)
@@ -248,15 +260,15 @@ def analyze_file(read_file):
     # Average informed&infected proportion over runs (i_prime)
     i_prime = np.mean(inf_inf_runs, axis=0)  # shape: (T,)
 
-    # Compute true k_q time-series (average over runs)
-    k_q_runs = []
-    for r in range(num_simulations):
-        index = r * 2 + 1
-        k_q_lst = samples[index]['Dynamic degree']['y']
-        k_q_runs.append(k_q_lst)
+    # Estimated k_q time-series per run (mean-field 'w1 Estimated', post-quarantine): the
+    # fits' input
+    k_q_runs = np.array([samples[r * 2 + 1]['w1 Estimated']['y'] for r in range(num_simulations)])
 
-    k_q_true_mean = np.mean(k_q_runs, axis=0)  # shape: (T,)
-    k_q_true_std = np.std(k_q_runs, axis=0)
+    # True k_q time-series (the simulation's mean contact degree each step): ground truth
+    # for the <k_q> plot only
+    k_q_true_runs = np.array([samples[r * 2 + 1]['Dynamic degree']['y'] for r in range(num_simulations)])
+    k_q_true_mean = np.mean(k_q_true_runs, axis=0)  # shape: (T,)
+    k_q_true_std = np.std(k_q_true_runs, axis=0)
 
     # Newly-infected ratio per run (post-quarantine), used to find where the epidemic
     # has died down enough that the k_q signal degenerates (see plot_adherence_bar).
@@ -271,7 +283,7 @@ def analyze_file(read_file):
     best_S_lst = []
     best_adh_lst = []
     for r in range(num_simulations):
-        adherence_est, f_est = two_stage_estimate(inf_inf_runs[r], k_q_runs[r], k_0)
+        adherence_est, f_est = two_stage_estimate(inf_inf_runs[r], k_q_runs[r], k_0_runs[r])
         best_S_lst.append(f_est)
         best_adh_lst.append(adherence_est)
 
@@ -291,7 +303,7 @@ def analyze_file(read_file):
     # per-run k_q estimates for computing mean/std bands
     k_q_est_runs = []
     for r in range(num_simulations):
-        run_est = np.array([k_0 * (1 - best_S_lst[r] * best_adh_lst[r] * inf_inf_runs[r][t]) for t in range(len(i_prime))])
+        run_est = np.array([k_0_runs[r] * (1 - best_S_lst[r] * best_adh_lst[r] * inf_inf_runs[r][t]) for t in range(len(i_prime))])
         k_q_est_runs.append(run_est)
     k_q_est_runs = np.array(k_q_est_runs)
     k_q_est_mean = np.mean(k_q_est_runs, axis=0)
@@ -309,7 +321,7 @@ def analyze_file(read_file):
         i_prime_run = inf_inf_runs[r]
         k_q_run = k_q_runs[r]
         for t in range(1, T + 1):     # use first t points (t from 1..T)
-            adh_est, _ = two_stage_estimate(i_prime_run[:t], k_q_run[:t], k_0)
+            adh_est, _ = two_stage_estimate(i_prime_run[:t], k_q_run[:t], k_0_runs[r])
             cumulative_adh[r, t - 1] = adh_est
 
     adh_mean = np.mean(cumulative_adh, axis=0)
@@ -319,7 +331,9 @@ def analyze_file(read_file):
     return {
         "read_file": read_file,
         "k_0": float(k_0),
-        "k_q": float(k_q),
+        "k_0_runs": k_0_runs,
+        "k_0_true": float(k_0_true),
+        "k_q_true": float(k_q_true),
         "split_point": int(split_point),
         "adhering_proportion": adhering_proportion,
         "population": int(population),
@@ -330,7 +344,7 @@ def analyze_file(read_file):
         "xvals": xvals,
         "k_q_true_mean": k_q_true_mean,
         "k_q_true_std": k_q_true_std,
-        "k_q_runs": np.array(k_q_runs),
+        "k_q_runs": k_q_runs,
         "new_infected_ratio_runs": new_infected_ratio_runs,
         "best_S_lst": best_S_lst,
         "best_adh_lst": best_adh_lst,
@@ -423,8 +437,10 @@ plt.close()
 for res in results:
     label = f'a{res["adhering_proportion"]:.1f}'
     save_dict = {
-        "k_0": res["k_0"],
-        "k_q": res["k_q"],
+        "k_0": res["k_0"],                          # estimated, mean over runs
+        "k_0_runs": res["k_0_runs"].tolist(),       # estimated, per run (the fits' input)
+        "k_0_true": res["k_0_true"],
+        "k_q_true_value": res["k_q_true"],          # true post-quarantine mean degree
         "split_point": res["split_point"],
         "adhering_proportion": res["adhering_proportion"],
         "population": res["population"],
@@ -433,6 +449,7 @@ for res in results:
         "i_prime_mean": res["i_prime_mean"].tolist(),
         "inf_inf_runs": res["inf_inf_runs"].tolist(),
         "k_q_true": res["k_q_true_mean"].tolist(),
+        "k_q_mfa_runs": res["k_q_runs"].tolist(),   # estimated <k_q>(t) per run (the fits' input)
         "best_S_lst": [float(x) for x in res["best_S_lst"]],
         "best_adh_lst": [float(x) for x in res["best_adh_lst"]],
         "best_S_mean": res["best_S_mean"],
