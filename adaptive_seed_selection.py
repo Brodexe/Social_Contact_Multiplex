@@ -224,7 +224,8 @@ def initialize(network=None, social=None):
     n                  = len(contact_network.nodes())
     initial_social     = deepcopy(social_network)
 
-    K = int((1/5) * n)  # Number of seeds to select at each batch
+    # K = int((1/5) * n)  # Number of seeds to select at each batch
+    K = int((1/10) * n)  # Number of seeds to select at each batch
 
     for beta_map in global_betas:
         compute_beta_clustering(beta_map, initial_contact)

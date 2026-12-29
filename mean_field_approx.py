@@ -70,7 +70,7 @@ elif mode == "YJMOB":
 elif mode == "sensitivity analysis":
     write_file = sys.argv[3]
 
-adherence = 0.6 # Proportion of individuals who sever contact edges upon infection
+adherence = 1.0 # Proportion of individuals who sever contact edges upon infection
 # Overwrite adherence if provided as command line argument
 if mode == "adherence":
     adherence = float(sys.argv[2])
@@ -96,7 +96,7 @@ if load_initial == True:
         adhering = None
 
 # Simulation parameters
-T = 30
+T = 100
 # Fig 5a: one run per beta value, all appended to the same write_file.
 beta = 0.15  # Infection rate
 gamma = 0.07  # Recovery rate
@@ -120,14 +120,14 @@ initial_infected_seed = 42  # Picks the fixed group; change it to get a differen
 
 q = "r"  # Quarantine type: indiviuals restore edges when recovered
 # Figs 5b, 5c and 7 use T = 100 and split_point = 30 (quarantine on day 30).
-split_point = None  # Set to None if you want to optimize over the full SIR simulation, or a specific time point to split the optimization
+split_point = 30  # Set to None if you want to optimize over the full SIR simulation, or a specific time point to split the optimization
 density_social = None  # Set to None for default density, or an integer number of edges in the social graph
 # Figs 7a-7b: noisy_data = True; the run order and noise scales are listed at the top of
 # result_figures/noisy_k_est.py.
-noisy_data = False  # If True, add measurement noise to newly infected/recovered measurements
-noise_type = "gaussian"  # "gaussian" or "poisson" (used only when noisy_data is True). Both noise-models are mean-centered
+noisy_data = True  # If True, add measurement noise to newly infected/recovered measurements
+noise_type = "poisson"  # "gaussian" or "poisson" (used only when noisy_data is True). Both noise-models are mean-centered
 gaussian_noise_scale = 0  
-poisson_noise_scale = 0 
+poisson_noise_scale = 1 
 
 # YJMOB mode: First, run optimization for each time interval separately
 #             Next, run optimization over the entire time period with split at the QUARANTINE boundary
@@ -339,11 +339,21 @@ for _t in range(T):
         if noise_type == "poisson":
             lam_r = max(_r * n / poisson_noise_scale, 0)
             lam_i = max(_i * n / poisson_noise_scale, 0)
-            _r = poisson_noise_scale * np.random.poisson(lam_r) / n
-            _i = poisson_noise_scale * np.random.poisson(lam_i) / n
+
+            sign_r = np.random.choice([-1, 1])
+            sign_i = np.random.choice([-1, 1])
+
+            _r += sign_r * np.random.poisson(lam_r) * poisson_noise_scale / n
+            _i += sign_i * np.random.poisson(lam_i) * poisson_noise_scale / n
+
         else:
-            _r += np.random.normal(0, gaussian_noise_scale * np.sqrt(_r * (1 - _r) / n))
-            _i += np.random.normal(0, gaussian_noise_scale * np.sqrt(_i * (1 - _i) / n))
+            _r += np.random.normal(
+                0, gaussian_noise_scale * np.sqrt(_r * (1 - _r) / n)
+            )
+
+            _i += np.random.normal(
+                0, gaussian_noise_scale * np.sqrt(_i * (1 - _i) / n)
+            )
     _raw_new_r.append(_r)
     _raw_new_i.append(_i)
 
