@@ -200,8 +200,8 @@ plot_mfa_estimated_degree()
 # First 2 networks: pre-quarantine
 pre_q_sample0 = network0_samples[0]
 pre_q_sample1 = network1_samples[0]
-k_0_est_1 = pre_q_sample0["w1 True (Mean Node Degree)"]["y"][-1]
-k_0_est_2 = pre_q_sample1["w1 True (Mean Node Degree)"]["y"][-1]
+k_0_est_1 = pre_q_sample0["w1 Estimated"]["y"][-1]
+k_0_est_2 = pre_q_sample1["w1 Estimated"]["y"][-1]
 # Assumption: networks are relatively unchanged before quarantining begins
 k_0 = (k_0_est_1 + k_0_est_2) / 2
 

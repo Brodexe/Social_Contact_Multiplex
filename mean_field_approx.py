@@ -378,7 +378,7 @@ def y_model(time):
 
 def loss(params, w1_run_avg, prev_w2, T_gen, eps_w1, eps_w2):
     w1, w2 = params
-    x1, x2, _ = given_at_time(T_gen)
+    x1, x2, y_obs = given_at_time(T_gen)
     y_pred = (w1 * x1) * (x2 - w2)
 
     penalties = 0
@@ -398,7 +398,7 @@ def loss(params, w1_run_avg, prev_w2, T_gen, eps_w1, eps_w2):
         if delta > eps_w2:
             penalties += 100 * (delta - eps_w2)**2
 
-    return ((y_pred - y_true(T_gen)) ** 2) + penalties
+    return ((y_pred - y_obs) ** 2) + penalties
 
 if split_point is not None:
     seg1 = deg_lst[:split_point]
