@@ -58,8 +58,7 @@ for i in range(num_common_runs):
         cur_inf_inf = sample[i]["Informed and Infected"]["y"]
         cur_inf_inf = [val / n for val in cur_inf_inf]  # Normalize by population
         cur_inf_inf_run.extend(cur_inf_inf)
-        # Combine pieces of dynamic degree time-series from each sample
-        cur_k_q = sample[i]["Dynamic degree"]["y"]
+        cur_k_q = sample[i]["w1 Estimated"]["y"]
         cur_k_q_run.extend(cur_k_q)
     inf_inf_runs.append(cur_inf_inf_run)
     k_q_runs.append(cur_k_q_run)

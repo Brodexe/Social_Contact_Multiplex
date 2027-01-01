@@ -1,17 +1,17 @@
-# Graph Report - Social_Contact_Multiplex  (2026-12-23)
+# Graph Report - Social_Contact_Multiplex  (2027-01-01)
 
 ## Corpus Check
-- 58 files · ~522,757 words
+- 58 files · ~550,507 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 131 file(s) not represented in the graph (top: .gml 89, .pkl 14, .csv 9)
 
 ## Summary
-- 785 nodes · 1856 edges · 37 communities (28 shown, 9 thin omitted)
+- 785 nodes · 1855 edges · 37 communities (28 shown, 9 thin omitted)
 - Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 79 edges (avg confidence: 0.91)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `bcee3dec`
+- Built from commit: `ebe8bd6f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -64,7 +64,7 @@
 7. `restart()` - 14 edges
 8. `_check()` - 14 edges
 9. `rule_based()` - 13 edges
-10. `initialize()` - 12 edges
+10. `MultiplexSIRS` - 12 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `khop_social()` --calls--> `create_social_graph()`  [EXTRACTED]
@@ -75,8 +75,8 @@
   tests/test_engine_equivalence.py → network_setup.py
 - `_setup()` --calls--> `load_shared_network()`  [EXTRACTED]
   tests/test_seed_policies.py → network_setup.py
-- `reset()` --uses--> `ScenarioConfig`  [INFERRED]
-  app/server.py → app/core.py
+- `Session` --uses--> `MultiplexSIRS`  [INFERRED]
+  app/core.py → app/engine.py
 
 ## Import Cycles
 - None detected.
@@ -149,7 +149,7 @@ Nodes (6): CoreOverBetweenness, DegreeBased, HillClimb, Milp, RandomSeeds, _Stra
 
 ### Community 20 - "README.md"
 Cohesion: 0.06
-Nodes (44): init(), create_social_graph(), create_w_k_hop_correlation(), jaccard_similarity(), parse_matrices(), simplify_matrices(), write_matrices_to_file(), greedy_for_ic() (+36 more)
+Nodes (43): init(), create_social_graph(), create_w_k_hop_correlation(), jaccard_similarity(), parse_matrices(), simplify_matrices(), write_matrices_to_file(), greedy_for_ic() (+35 more)
 
 ### Community 21 - "server.py"
 Cohesion: 0.17
@@ -197,7 +197,7 @@ Nodes (3): clear_experiment_label(), clear_labels(), pickle_load()
 
 ## Knowledge Gaps
 - **3 isolated node(s):** `C:/Users/cates/AppData/Roaming/uv/tools/serena-agent/Scripts/python.exe`, `start-mcp-server`, `Social_Contact_Multiplex`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 245 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 246 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **9 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
