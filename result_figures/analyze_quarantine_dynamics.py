@@ -7,7 +7,6 @@ import pickle
 import extract_mfa
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.optimize import minimize
 
 # ---------------------------
 #  Settings & output filename
@@ -62,36 +61,43 @@ NEW_INFECTION_CUTOFF = 0.01
 MIN_TRUNCATED_LENGTH = 5
 
 
+def bounded_slope(x, y, bounds):
+    # Least-squares slope of y = slope * x (no intercept), restricted to bounds. The squared
+    # error is a parabola in the slope, so clipping its minimum gives the exact bounded
+    # solution. Returns NaN when every x is 0, since the data then say nothing about the slope.
+    denom = float(np.dot(x, x))
+    if denom == 0:
+        return np.nan
+    return float(np.clip(np.dot(x, y) / denom, *bounds))
+
+
 def two_stage_estimate(i_prime_series, k_q_series, k_0, low_threshold=LOW_INFECTED_THRESHOLD,
                         fixed_f_low=FIXED_F_LOW, f_range=S_RANGE, adherence_range=ADHERENCE_RANGE):
-    # Jointly fitting f and adherence is not identifiable: only their product enters
-    # the k_q model, so many (f, adherence) pairs reproduce the same trajectory. Instead:
-    #   Stage 1: on days where informed-and-infected is low, treat that as a proxy for
-    #            low infection overall, plug in a fixed f, and solve for adherence alone.
-    #   Stage 2: with adherence fixed at its Stage 1 value, solve for f alone using the
-    #            remaining days.
-    i_prime_series = np.asarray(i_prime_series)
-    k_q_series = np.asarray(k_q_series)
+    # Model: k_q = k_0 * (1 - f * a * i_prime), i.e. drop = f * a * i_prime, where
+    # drop = 1 - k_q / k_0 is the relative loss in mean degree.
+    # Only the product f * a enters the model, so f and a cannot be fitted together. Instead:
+    #   Stage 1: on low-i_prime days f is known (fixed_f_low = 2), so fit a alone.
+    #   Stage 2: with a held at its Stage 1 value, fit f alone on the remaining days.
+    # If a stage has no days of its own, it uses every day.
+    # Returns (a, f). a is NaN when i_prime is 0 on every Stage 1 day.
+    i_prime = np.asarray(i_prime_series, dtype=float)
+    drop = 1.0 - np.asarray(k_q_series, dtype=float) / k_0
 
-    low_mask = i_prime_series <= low_threshold
-    stage1_mask = low_mask if np.any(low_mask) else np.ones_like(low_mask)
+    low_days = i_prime <= low_threshold
+    stage1_days = low_days if low_days.any() else np.ones_like(low_days)
+    stage2_days = ~low_days if (~low_days).any() else np.ones_like(low_days)
 
-    res_a = minimize(
-        lambda params: float(np.mean((k_q_series[stage1_mask]
-                                       - k_0 * (1 - fixed_f_low * params[0] * i_prime_series[stage1_mask])) ** 2)),
-        x0=[0.5], bounds=[adherence_range], method='L-BFGS-B'
-    )
-    adherence_est = float(res_a.x[0])
+    # Stage 1: drop = a * (2 * i_prime)
+    a_est = bounded_slope(fixed_f_low * i_prime[stage1_days], drop[stage1_days], adherence_range)
+    if np.isnan(a_est):
+        return np.nan, np.nan
 
-    stage2_mask = ~low_mask if np.any(~low_mask) else np.ones_like(low_mask)
-    res_f = minimize(
-        lambda params: float(np.mean((k_q_series[stage2_mask]
-                                       - k_0 * (1 - params[0] * adherence_est * i_prime_series[stage2_mask])) ** 2)),
-        x0=[1.5], bounds=[f_range], method='L-BFGS-B'
-    )
-    f_est = float(res_f.x[0])
+    # Stage 2: drop = f * (a_est * i_prime)
+    f_est = bounded_slope(a_est * i_prime[stage2_days], drop[stage2_days], f_range)
+    if np.isnan(f_est):
+        f_est = fixed_f_low  # a_est = 0: the model gives k_q = k_0 for any f
 
-    return adherence_est, f_est
+    return a_est, f_est
 
 
 def estimate_a_then_f(i_prime_run, k_q_run, k_0, f_anchor=FIXED_F_LOW, anchor_idx=ANCHOR_IDX):
@@ -328,8 +334,9 @@ def analyze_file(read_file):
             adh_est, _ = two_stage_estimate(i_prime_run[:t], k_q_run[:t], k_0_runs[r])
             cumulative_adh[r, t - 1] = adh_est
 
-    adh_mean = np.mean(cumulative_adh, axis=0)
-    adh_std = np.std(cumulative_adh, axis=0)
+    # Skip runs with no estimate yet (NaN) on a given day
+    adh_mean = np.nanmean(cumulative_adh, axis=0)
+    adh_std = np.nanstd(cumulative_adh, axis=0)
     t_vals = np.arange(split_point, split_point + T)
 
     return {
