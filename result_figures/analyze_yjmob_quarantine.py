@@ -7,8 +7,6 @@
 import extract_mfa
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.optimize import minimize
-import random
 import pickle 
 
 # Global matplotlib settings
@@ -205,13 +203,53 @@ k_0_est_2 = pre_q_sample1["w1 Estimated"]["y"][-1]
 k_0 = (k_0_est_1 + k_0_est_2) / 2
 
 # -------------
-# Joint optimization (S, adherence) per-run
+# Two-stage (f, adherence) estimation, the same as in analyze_quarantine_dynamics.py (Fig 5c).
+# Copied here because importing that script would run its whole analysis. Keep the two in sync.
 # -------------
-def mse_loss(params, i_prime_cur):
-    S, adherence_val = params
-    k_q_est = np.array([k_0 * (1 - S * adherence_val * i_prime_cur[t]) for t in range(len(i_prime_mean))])
-    mse = np.mean((k_q_true_mean - k_q_est) ** 2)
-    return mse
+S_RANGE = (1.0, 2.0)
+ADHERENCE_RANGE = (0.0, 1.0)
+LOW_INFECTED_THRESHOLD = 0.05  # Informed-and-infected proportion at or below which a day counts as "low infected"
+FIXED_F_LOW = 2.0              # Value of f on low-infected days
+
+
+def bounded_slope(x, y, bounds):
+    # Least-squares slope of y = slope * x (no intercept), restricted to bounds. The squared
+    # error is a parabola in the slope, so clipping its minimum gives the exact bounded
+    # solution. Returns NaN when every x is 0, since the data then say nothing about the slope.
+    denom = float(np.dot(x, x))
+    if denom == 0:
+        return np.nan
+    return float(np.clip(np.dot(x, y) / denom, *bounds))
+
+
+def two_stage_estimate(i_prime_series, k_q_series, k_0, low_threshold=LOW_INFECTED_THRESHOLD,
+                        fixed_f_low=FIXED_F_LOW, f_range=S_RANGE, adherence_range=ADHERENCE_RANGE):
+    # Model: k_q = k_0 * (1 - f * a * i_prime), i.e. drop = f * a * i_prime, where
+    # drop = 1 - k_q / k_0 is the relative loss in mean degree.
+    # Only the product f * a enters the model, so f and a cannot be fitted together. Instead:
+    #   Stage 1: on low-i_prime days f is known (fixed_f_low = 2), so fit a alone.
+    #   Stage 2: with a held at its Stage 1 value, fit f alone on the remaining days.
+    # If a stage has no days of its own, it uses every day.
+    # Returns (a, f). a is NaN when i_prime is 0 on every Stage 1 day.
+    i_prime = np.asarray(i_prime_series, dtype=float)
+    drop = 1.0 - np.asarray(k_q_series, dtype=float) / k_0
+
+    low_days = i_prime <= low_threshold
+    stage1_days = low_days if low_days.any() else np.ones_like(low_days)
+    stage2_days = ~low_days if (~low_days).any() else np.ones_like(low_days)
+
+    # Stage 1: drop = a * (2 * i_prime)
+    a_est = bounded_slope(fixed_f_low * i_prime[stage1_days], drop[stage1_days], adherence_range)
+    if np.isnan(a_est):
+        return np.nan, np.nan
+
+    # Stage 2: drop = f * (a_est * i_prime)
+    f_est = bounded_slope(a_est * i_prime[stage2_days], drop[stage2_days], f_range)
+    if np.isnan(f_est):
+        f_est = fixed_f_low  # a_est = 0: the model gives k_q = k_0 for any f
+
+    return a_est, f_est
+
 
 # ---------------------------
 #
@@ -222,8 +260,6 @@ def mse_loss(params, i_prime_cur):
 num_runs = len(inf_inf_runs)
 num_postq_intvs = 3  # Number of post-quarantine simulations
 T_post = 45  # Total days after quarantine begins (3 samples of 15 days each)
-S_RANGE = (1, 2)
-ADHERENCE_RANGE = (0, 1)
 adhering_proportion = float(network2_samples[0]["Adhering proportion"])
 
 # Compute for each run r: adh_hat_r[t] = estimate using data up to t
@@ -234,32 +270,19 @@ cumulative_adh = np.zeros((num_runs, T_post))  # runs x time
 for r in range(num_runs):
     # Infected and informed time-series for this run
     i_prime_run = inf_inf_runs[r]  # length T
-    # Dynamic degree time-series for this run
+    # Estimated <k_q> time-series for this run
     k_q_run = k_q_runs[r]  # length T
 
     #--------------
-    # Optimize adherence estimate, scale factor for each t
+    # Estimate adherence for each t: f is fixed on low-infected days, so adherence is fitted alone
     #--------------
     for t in range(1, T_post + 1):     # use first t points (t from 1..T)
-        # Define cumulative slices of the time-series
-        i_prime_subset = np.array(i_prime_run[:t])
-        k_q_true_subset = np.array(k_q_run[:t])
+        adh_est, _ = two_stage_estimate(i_prime_run[:t], k_q_run[:t], k_0)
+        cumulative_adh[r, t-1] = adh_est
 
-        # Objective function for this slice: MSE between true k_q and estimated k_q for the respective run
-        def mse_slice(params):
-            # Parameters to optimize: S, adherence
-            S_val, adh_val = params
-            k_q_est_slice = k_0 * (1 - S_val * adh_val * i_prime_subset)
-            
-            return float(np.mean((k_q_true_subset - k_q_est_slice) ** 2))
-
-        res = minimize(mse_slice, x0=[random.uniform(1,2), random.uniform(0,1)], bounds=[S_RANGE, ADHERENCE_RANGE], method='L-BFGS-B')
-        # store adherence estimate
-        cumulative_adh[r, t-1] = float(res.x[1])
-
-# Compute mean and std across runs for each t
-adh_mean = np.mean(cumulative_adh, axis=0)
-adh_std = np.std(cumulative_adh, axis=0)
+# Compute mean and std across runs for each t, skipping runs with no estimate yet (NaN)
+adh_mean = np.nanmean(cumulative_adh, axis=0)
+adh_std = np.nanstd(cumulative_adh, axis=0)
 
 # Shift t values by split_point
 t_vals = np.arange(split_point, split_point + T_post)
@@ -296,7 +319,7 @@ ax.hlines(
 ax.set_xlabel('Time (days)')
 ax.set_ylabel('Estimated Adherence')
 ax.set_title('Cumulative Adherence Estimate')
-ax.set_ylim(min(adh_lower) - 0.05, max(adhering_proportion, max(adh_upper)) + 0.05)
+ax.set_ylim(np.nanmin(adh_lower) - 0.05, max(adhering_proportion, np.nanmax(adh_upper)) + 0.05)
 ax.grid(True, alpha=0.3)
 ax.legend(frameon=False)
 
